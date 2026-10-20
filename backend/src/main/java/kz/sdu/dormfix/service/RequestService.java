@@ -1,0 +1,274 @@
+package kz.sdu.dormfix.service;
+
+import kz.sdu.dormfix.config.AuthUser;
+import kz.sdu.dormfix.domain.*;
+import kz.sdu.dormfix.dto.Dtos.*;
+import kz.sdu.dormfix.exception.ApiException;
+import kz.sdu.dormfix.repository.MaintenanceRequestRepository;
+import kz.sdu.dormfix.repository.NotificationRepository;
+import kz.sdu.dormfix.repository.RequestUpdateRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
+
+/** Repair requests: creation with booking, the status workflow, assignment and comments. */
+@Service
+@Transactional
+public class RequestService {
+
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH);
+
+    private final MaintenanceRequestRepository requests;
+    private final RequestUpdateRepository updates;
+    private final NotificationRepository notificationRepo;
+    private final UserService userService;
+    private final NotificationService notifications;
+    private final BookingRules rules;
+
+    public RequestService(MaintenanceRequestRepository requests, RequestUpdateRepository updates,
+                          NotificationRepository notificationRepo, UserService userService,
+                          NotificationService notifications, BookingRules rules) {
+        this.requests = requests;
+        this.updates = updates;
+        this.notificationRepo = notificationRepo;
+        this.userService = userService;
+        this.notifications = notifications;
+        this.rules = rules;
+    }
+
+    // ---------- reading ----------
+
+    /** Students see their own requests, workers see assigned ones, admins see everything. */
+    @Transactional(readOnly = true)
+    public List<RequestDto> list(AuthUser me) {
+        List<MaintenanceRequest> list = switch (me.role()) {
+            case STUDENT -> requests.findByReporter_IdOrderByCreatedAtDesc(me.id());
+            case WORKER -> requests.findByWorker_IdOrderByCreatedAtDesc(me.id());
+            case ADMIN -> requests.findAllByOrderByCreatedAtDesc();
+        };
+        return Mapper.requests(list);
+    }
+
+    @Transactional(readOnly = true)
+    public RequestDto get(AuthUser me, Long id) {
+        return Mapper.request(loadVisible(me, id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<UpdateDto> updates(AuthUser me, Long id) {
+        loadVisible(me, id);
+        return updates.findByRequest_IdOrderByCreatedAtAsc(id).stream().map(Mapper::update).toList();
+    }
+
+    // ---------- creating ----------
+
+    public RequestDto create(AuthUser me, CreateRequest dto) {
+        if (me.isWorker()) throw ApiException.forbidden("Workers can't create requests");
+        User reporter = userService.get(me.id());
+
+        MaintenanceRequest r = new MaintenanceRequest();
+        r.setTitle(dto.title().trim());
+        r.setDescription(dto.description() == null ? null : dto.description().trim());
+        r.setCategory(dto.category());
+        r.setPriority(dto.priority());
+        r.setDorm(dto.dorm().trim());
+        r.setRoom(dto.room().trim());
+        r.setReporter(reporter);
+
+        User worker = null;
+        if (dto.workerId() != null) {
+            worker = userService.getWorker(dto.workerId());
+            if (!worker.getCategories().contains(dto.category())) {
+                throw ApiException.badRequest(worker.getFullName() + " doesn't handle " + dto.category().getLabel());
+            }
+            rules.validate(dto.visitDate(), dto.visitHour());
+            if (requests.existsByWorker_IdAndVisitDateAndVisitHour(worker.getId(), dto.visitDate(), dto.visitHour())) {
+                throw ApiException.conflict("This time slot was just booked. Please choose another one.");
+            }
+            r.setWorker(worker);
+            r.setVisitDate(dto.visitDate());
+            r.setVisitHour(dto.visitHour());
+            r.setStatus(RequestStatus.ASSIGNED);
+        } else if (dto.visitDate() != null || dto.visitHour() != null) {
+            throw ApiException.badRequest("Choose a worker to book a visit");
+        }
+
+        r = requests.saveAndFlush(r); // flush now so a double booking fails here with a clear error
+        if (worker != null) {
+            addUpdate(r, reporter, UpdateType.STATUS,
+                    "Request created and visit booked with " + worker.getFullName() + " for " + visit(r) + ".");
+            notifications.notify(worker, "New visit booked",
+                    visit(r) + " · Dorm " + r.getDorm() + ", room " + r.getRoom() + " · " + r.getTitle(), r.getId());
+        } else {
+            addUpdate(r, reporter, UpdateType.STATUS, "Request created. Dormitory staff will assign a worker.");
+            notifications.notifyAdmins("New " + r.getPriority().name().toLowerCase() + " priority report",
+                    r.getCategory().getLabel() + " · Dorm " + r.getDorm() + ", room " + r.getRoom() + " needs a worker.",
+                    r.getId());
+        }
+        return Mapper.request(r);
+    }
+
+    // ---------- workflow ----------
+
+    /**
+     * Allowed transitions:
+     * worker:  ASSIGNED -> IN_PROGRESS -> COMPLETED
+     * student: COMPLETED -> IN_PROGRESS ("not fixed yet")
+     * admin:   any status
+     */
+    public RequestDto changeStatus(AuthUser me, Long id, RequestStatus to) {
+        MaintenanceRequest r = loadVisible(me, id);
+        RequestStatus from = r.getStatus();
+        if (from == to) return Mapper.request(r);
+
+        boolean allowed = switch (me.role()) {
+            case ADMIN -> true;
+            case WORKER -> isWorkerOf(me, r) && ((from == RequestStatus.ASSIGNED && to == RequestStatus.IN_PROGRESS)
+                    || (from == RequestStatus.IN_PROGRESS && to == RequestStatus.COMPLETED));
+            case STUDENT -> isReporter(me, r) && from == RequestStatus.COMPLETED && to == RequestStatus.IN_PROGRESS;
+        };
+        if (!allowed) throw ApiException.forbidden("You can't move this request from " + from.getLabel() + " to " + to.getLabel());
+        if (to == RequestStatus.CONFIRMED && me.isStudent()) throw ApiException.badRequest("Use confirm with a rating");
+
+        User actor = userService.get(me.id());
+        r.setStatus(to);
+        if (to == RequestStatus.COMPLETED) r.setCompletedAt(Instant.now());
+        r.touch();
+
+        String text = me.isStudent() ? "The student reported that the problem is not fixed yet."
+                : "Status changed to " + to.getLabel() + ".";
+        addUpdate(r, actor, UpdateType.STATUS, text);
+
+        switch (to) {
+            case IN_PROGRESS -> {
+                if (me.isStudent()) {
+                    notifications.notify(r.getWorker(), "Request reopened", r.getTitle() + " · the student says it's not fixed yet.", r.getId());
+                } else {
+                    notifications.notify(r.getReporter(), "Repair started", workerName(r) + " is working on " + r.getTitle() + ".", r.getId());
+                }
+            }
+            case COMPLETED -> notifications.notify(r.getReporter(), "Your repair is complete",
+                    workerName(r) + " finished the work. Check it and confirm.", r.getId());
+            default -> { }
+        }
+        return Mapper.request(r);
+    }
+
+    /** The student confirms the repair and rates the service. */
+    public RequestDto confirm(AuthUser me, Long id, int rating) {
+        MaintenanceRequest r = loadVisible(me, id);
+        if (!isReporter(me, r) && !me.isAdmin()) throw ApiException.forbidden("Only the student who reported this can confirm it");
+        if (r.getStatus() != RequestStatus.COMPLETED) throw ApiException.badRequest("Only completed repairs can be confirmed");
+        r.setStatus(RequestStatus.CONFIRMED);
+        r.setRating(rating);
+        r.touch();
+        addUpdate(r, userService.get(me.id()), UpdateType.STATUS, "Repair confirmed. Rating: " + "★".repeat(rating) + ".");
+        notifications.notify(r.getWorker(), "Student confirmed the repair",
+                r.getTitle() + " · rated " + "★".repeat(rating), r.getId());
+        return Mapper.request(r);
+    }
+
+    /** Admin assigns a worker and optionally books (or moves) the visit. */
+    public RequestDto assign(AuthUser me, Long id, Assignment dto) {
+        MaintenanceRequest r = load(id);
+        User worker = userService.getWorker(dto.workerId());
+        boolean hasVisit = dto.visitDate() != null || dto.visitHour() != null;
+        if (hasVisit) {
+            rules.validate(dto.visitDate(), dto.visitHour());
+            if (requests.existsByWorker_IdAndVisitDateAndVisitHourAndIdNot(worker.getId(), dto.visitDate(), dto.visitHour(), r.getId())) {
+                throw ApiException.conflict(worker.getFullName() + " is already booked at that time");
+            }
+        }
+        User previous = r.getWorker();
+        r.setWorker(worker);
+        if (hasVisit) {
+            r.setVisitDate(dto.visitDate());
+            r.setVisitHour(dto.visitHour());
+        } else {
+            r.clearVisit();
+        }
+        if (dto.priority() != null) r.setPriority(dto.priority());
+        if (r.getStatus() == RequestStatus.NEW) r.setStatus(RequestStatus.ASSIGNED);
+        r.touch();
+        requests.saveAndFlush(r);
+
+        String when = r.hasVisit() ? " for " + visit(r) : "";
+        addUpdate(r, userService.get(me.id()), UpdateType.STATUS,
+                "Assigned to " + worker.getFullName() + when + ". Priority: " + r.getPriority().name().toLowerCase() + ".");
+        notifications.notify(worker, "New task assigned", r.getTitle() + when + " · Dorm " + r.getDorm() + ", room " + r.getRoom(), r.getId());
+        notifications.notify(r.getReporter(), r.hasVisit() ? "Visit booked" : "Specialist assigned",
+                worker.getFullName() + (r.hasVisit() ? " will come on " + visit(r) + "." : " will contact you about a time."), r.getId());
+        if (previous != null && !previous.getId().equals(worker.getId())) {
+            notifications.notify(previous, "Task reassigned", r.getTitle() + " was given to another worker.", r.getId());
+        }
+        return Mapper.request(r);
+    }
+
+    /** Students can cancel while nobody has started; admins can delete any request. */
+    public void delete(AuthUser me, Long id) {
+        MaintenanceRequest r = loadVisible(me, id);
+        if (me.isWorker()) throw ApiException.forbidden("Workers can't delete requests");
+        if (me.isStudent() && r.getStatus() != RequestStatus.NEW && r.getStatus() != RequestStatus.ASSIGNED) {
+            throw ApiException.badRequest("This request is already being worked on and can't be cancelled");
+        }
+        if (r.getWorker() != null && r.getStatus().isActive()) {
+            notifications.notify(r.getWorker(), "Visit cancelled", r.getTitle() + " · Dorm " + r.getDorm() + ", room " + r.getRoom(), null);
+        }
+        if (r.getIncident() != null) r.getIncident().getRequests().remove(r);
+        notificationRepo.deleteByRequestId(r.getId());
+        requests.delete(r);
+    }
+
+    public UpdateDto comment(AuthUser me, Long id, String text) {
+        MaintenanceRequest r = loadVisible(me, id);
+        User author = userService.get(me.id());
+        RequestUpdate u = addUpdate(r, author, UpdateType.COMMENT, text.trim());
+        String title = "New comment from " + author.getFullName();
+        if (!isReporter(me, r)) notifications.notify(r.getReporter(), title, r.getTitle(), r.getId());
+        if (r.getWorker() != null && !isWorkerOf(me, r)) notifications.notify(r.getWorker(), title, r.getTitle(), r.getId());
+        return Mapper.update(u);
+    }
+
+    // ---------- helpers ----------
+
+    MaintenanceRequest load(Long id) {
+        return requests.findById(id).orElseThrow(() -> ApiException.notFound("Request"));
+    }
+
+    private MaintenanceRequest loadVisible(AuthUser me, Long id) {
+        MaintenanceRequest r = load(id);
+        boolean visible = me.isAdmin() || isReporter(me, r) || isWorkerOf(me, r);
+        if (!visible) throw ApiException.notFound("Request");
+        return r;
+    }
+
+    RequestUpdate addUpdate(MaintenanceRequest r, User author, UpdateType type, String text) {
+        RequestUpdate u = new RequestUpdate();
+        u.setRequest(r);
+        u.setAuthor(author);
+        u.setType(type);
+        u.setText(text);
+        r.getUpdates().add(u);
+        return updates.save(u);
+    }
+
+    private static boolean isReporter(AuthUser me, MaintenanceRequest r) {
+        return r.getReporter().getId().equals(me.id());
+    }
+
+    private static boolean isWorkerOf(AuthUser me, MaintenanceRequest r) {
+        return r.getWorker() != null && r.getWorker().getId().equals(me.id());
+    }
+
+    private static String workerName(MaintenanceRequest r) {
+        return r.getWorker() != null ? r.getWorker().getFullName() : "The worker";
+    }
+
+    static String visit(MaintenanceRequest r) {
+        return r.getVisitDate().format(DAY) + ", " + String.format("%02d:00", r.getVisitHour());
+    }
+}

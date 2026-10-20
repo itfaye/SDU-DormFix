@@ -1,0 +1,143 @@
+package kz.sdu.dormfix.service;
+
+import kz.sdu.dormfix.domain.*;
+import kz.sdu.dormfix.dto.Dtos.*;
+import kz.sdu.dormfix.repository.MaintenanceRequestRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/** Statistics, student directory, worker schedule and CSV export for administrators. */
+@Service
+@Transactional(readOnly = true)
+public class AdminService {
+
+    private final MaintenanceRequestRepository requests;
+    private final UserService userService;
+    private final BookingRules rules;
+
+    public AdminService(MaintenanceRequestRepository requests, UserService userService, BookingRules rules) {
+        this.requests = requests;
+        this.userService = userService;
+        this.rules = rules;
+    }
+
+    public StatsDto stats(int days) {
+        days = Math.max(1, Math.min(days, 365));
+        LocalDate firstDay = rules.today().minusDays(days - 1L);
+        Instant since = firstDay.atStartOfDay(rules.zone()).toInstant();
+        List<MaintenanceRequest> list = requests.findByCreatedAtGreaterThanEqual(since);
+
+        List<MaintenanceRequest> resolved = list.stream().filter(r -> r.getStatus().isResolved()).toList();
+        long completed = resolved.stream().filter(r -> r.getStatus() == RequestStatus.COMPLETED).count();
+        List<MaintenanceRequest> rated = list.stream().filter(r -> r.getRating() != null).toList();
+
+        Map<Category, Long> byCategory = new EnumMap<>(Category.class);
+        Map<Category, Double> hoursByCategory = new EnumMap<>(Category.class);
+        for (Category c : Category.values()) {
+            byCategory.put(c, list.stream().filter(r -> r.getCategory() == c).count());
+            Double h = avg(resolved.stream().filter(r -> r.getCategory() == c).toList(), AdminService::hours);
+            if (h != null) hoursByCategory.put(c, h);
+        }
+        Map<RequestStatus, Long> byStatus = new EnumMap<>(RequestStatus.class);
+        for (RequestStatus s : RequestStatus.values()) {
+            byStatus.put(s, list.stream().filter(r -> r.getStatus() == s).count());
+        }
+
+        Map<LocalDate, Long> counts = list.stream().collect(Collectors.groupingBy(
+                r -> LocalDate.ofInstant(r.getCreatedAt(), rules.zone()), Collectors.counting()));
+        List<DayCount> perDay = new ArrayList<>();
+        for (int i = 0; i < days; i++) {
+            LocalDate d = firstDay.plusDays(i);
+            perDay.add(new DayCount(d, counts.getOrDefault(d, 0L)));
+        }
+
+        List<WorkerStats> workers = userService.workers().stream().map(w -> {
+            List<MaintenanceRequest> mine = list.stream()
+                    .filter(r -> r.getWorker() != null && r.getWorker().getId().equals(w.getId())).toList();
+            List<MaintenanceRequest> done = mine.stream().filter(r -> r.getStatus().isResolved()).toList();
+            return new WorkerStats(w.getId(), w.getFullName(), w.getSpecialty(), mine.size(), done.size(),
+                    avg(done, AdminService::hours), avgRating(mine));
+        }).toList();
+
+        double rate = list.isEmpty() ? 0 : (double) resolved.size() / list.size();
+        return new StatsDto(days, list.size(), resolved.size(), completed, resolved.size() - completed,
+                rate, avg(resolved, AdminService::hours), avgRating(list), rated.size(),
+                byCategory, byStatus, hoursByCategory, perDay, workers);
+    }
+
+    public List<StudentDto> students() {
+        Map<Long, List<MaintenanceRequest>> byReporter = requests.findAll().stream()
+                .collect(Collectors.groupingBy(r -> r.getReporter().getId()));
+        return userService.students().stream().map(s -> {
+            List<MaintenanceRequest> mine = byReporter.getOrDefault(s.getId(), List.of());
+            long active = mine.stream().filter(r -> r.getStatus() != RequestStatus.CONFIRMED).count();
+            return new StudentDto(s.getId(), s.getFullName(), s.getEmail(), s.getDorm(), s.getRoom(), active, mine.size());
+        }).sorted(Comparator.comparingLong(StudentDto::totalRequests).reversed()).toList();
+    }
+
+    public List<WorkerSchedule> schedule(int days) {
+        days = Math.max(1, Math.min(days, BookingRules.BOOKING_DAYS));
+        LocalDate from = rules.today();
+        LocalDate to = from.plusDays(days - 1L);
+        List<MaintenanceRequest> booked = requests.findByVisitDateBetween(from, to);
+        int capacity = BookingRules.HOURS.size();
+        List<WorkerSchedule> result = new ArrayList<>();
+        for (User w : userService.workers()) {
+            List<DayLoad> loads = new ArrayList<>();
+            for (int i = 0; i < days; i++) {
+                LocalDate d = from.plusDays(i);
+                int n = (int) booked.stream().filter(r -> r.getWorker() != null
+                        && r.getWorker().getId().equals(w.getId()) && d.equals(r.getVisitDate())).count();
+                loads.add(new DayLoad(d, n, capacity));
+            }
+            result.add(new WorkerSchedule(Mapper.worker(w), loads));
+        }
+        return result;
+    }
+
+    public String exportCsv(int days) {
+        LocalDate firstDay = rules.today().minusDays(Math.max(1, days) - 1L);
+        Instant since = firstDay.atStartOfDay(rules.zone()).toInstant();
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(rules.zone());
+        StringBuilder sb = new StringBuilder("\uFEFF"); // BOM so Excel opens UTF-8 correctly
+        sb.append("Number,Title,Category,Dorm,Room,Priority,Status,Reporter,Worker,Created,Visit,Hours to complete,Rating\r\n");
+        requests.findByCreatedAtGreaterThanEqual(since).stream()
+                .sorted(Comparator.comparing(MaintenanceRequest::getCreatedAt))
+                .forEach(r -> sb.append(String.join(",",
+                        csv(Mapper.number(r)), csv(r.getTitle()), csv(r.getCategory().getLabel()), csv(r.getDorm()),
+                        csv(r.getRoom()), csv(r.getPriority().name()), csv(r.getStatus().getLabel()),
+                        csv(r.getReporter().getFullName()), csv(r.getWorker() == null ? "" : r.getWorker().getFullName()),
+                        csv(fmt.format(r.getCreatedAt())),
+                        csv(r.hasVisit() ? r.getVisitDate() + " " + String.format("%02d:00", r.getVisitHour()) : ""),
+                        csv(r.getStatus().isResolved() ? String.valueOf(Math.round(hours(r))) : ""),
+                        csv(r.getRating() == null ? "" : String.valueOf(r.getRating()))))
+                        .append("\r\n"));
+        return sb.toString();
+    }
+
+    private static double hours(MaintenanceRequest r) {
+        Instant end = r.getCompletedAt() != null ? r.getCompletedAt() : r.getUpdatedAt();
+        return Duration.between(r.getCreatedAt(), end).toMinutes() / 60.0;
+    }
+
+    private static Double avg(List<MaintenanceRequest> list, Function<MaintenanceRequest, Double> f) {
+        return list.isEmpty() ? null : list.stream().mapToDouble(f::apply).average().orElse(0);
+    }
+
+    private static Double avgRating(List<MaintenanceRequest> list) {
+        OptionalDouble d = list.stream().filter(r -> r.getRating() != null).mapToInt(MaintenanceRequest::getRating).average();
+        return d.isPresent() ? d.getAsDouble() : null;
+    }
+
+    private static String csv(String v) {
+        return "\"" + (v == null ? "" : v.replace("\"", "\"\"")) + "\"";
+    }
+}

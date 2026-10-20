@@ -1,0 +1,89 @@
+import { ErrorBox, Loading, PageHead } from "../../components/ui.jsx";
+import { useApi } from "../../hooks.js";
+import { CATEGORIES, fmtHours, fmtRating, parseDate, weekday } from "../../constants.js";
+
+/** Table of booked slots per worker per day. Also used on the worker dashboard. */
+export function WeekGrid({ schedule }) {
+  const days = schedule[0]?.days || [];
+  return (
+    <div className="scroll">
+      <table className="sched">
+        <thead>
+          <tr>
+            <th style={{ textAlign: "left" }}>Worker</th>
+            {days.map((d) => {
+              const date = parseDate(d.date);
+              return <th key={d.date}>{weekday(date)} {date.getDate()}</th>;
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {schedule.map((s) => (
+            <tr key={s.worker.id}>
+              <td className="w">{s.worker.fullName}<div className="t2" style={{ fontWeight: 400, color: "var(--ink-2)" }}>{s.worker.specialty}</div></td>
+              {s.days.map((d) => {
+                const pct = d.booked / d.capacity;
+                return (
+                  <td key={d.date} title={`${d.booked} of ${d.capacity} slots booked`}>
+                    <span className="load" style={{
+                      background: d.booked ? `color-mix(in srgb, var(--primary) ${Math.round(15 + pct * 70)}%, transparent)` : "transparent",
+                      color: pct > 0.5 ? "var(--primary-ink)" : d.booked ? "var(--ink)" : "var(--ink-3)",
+                      fontWeight: d.booked ? 600 : 400,
+                    }}>{d.booked}/{d.capacity}</span>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function Workers() {
+  const schedule = useApi("/workers/schedule?days=7", { interval: 60000 });
+  const stats = useApi("/admin/stats?days=30");
+
+  if (schedule.loading) return <Loading />;
+  const team = schedule.data || [];
+  const perf = Object.fromEntries((stats.data?.workers || []).map((w) => [w.id, w]));
+
+  return (
+    <>
+      <PageHead title="Workers & Schedule" sub="Who is on the maintenance team and how busy their week is." />
+      <ErrorBox error={schedule.error} />
+      <div className="stack">
+        <div className="card">
+          <h3>Booked slots this week</h3>
+          <p className="cs">Each cell shows booked visits out of the daily slots</p>
+          <WeekGrid schedule={team} />
+        </div>
+        <div className="card">
+          <h3>Maintenance team</h3>
+          <p className="cs">{team.length} specialists · performance over the last 30 days</p>
+          <div className="scroll">
+            <table className="tbl">
+              <thead><tr><th>WORKER</th><th>CATEGORIES</th><th>ASSIGNED</th><th>RESOLVED</th><th>AVG. TIME</th><th>RATING</th></tr></thead>
+              <tbody>
+                {team.map(({ worker: w }) => {
+                  const p = perf[w.id];
+                  return (
+                    <tr key={w.id}>
+                      <td><div className="t1">{w.fullName}</div><div className="t2">{w.specialty}</div></td>
+                      <td>{[...w.categories].map((c) => CATEGORIES[c]?.name).join(", ")}</td>
+                      <td>{p?.assigned ?? 0}</td>
+                      <td>{p?.resolved ?? 0}</td>
+                      <td>{fmtHours(p?.avgHours)}</td>
+                      <td>{fmtRating(p?.avgRating)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

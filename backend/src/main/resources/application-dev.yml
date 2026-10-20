@@ -1,0 +1,15 @@
+# Run with: mvn spring-boot:run -Dspring-boot.run.profiles=dev
+# Uses an in-memory H2 database, so PostgreSQL is not needed.
+spring:
+  datasource:
+    url: jdbc:h2:mem:dormfix;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  h2:
+    console:
+      enabled: true
+      path: /h2-console

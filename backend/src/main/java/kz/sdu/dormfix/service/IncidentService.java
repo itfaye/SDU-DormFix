@@ -1,0 +1,167 @@
+package kz.sdu.dormfix.service;
+
+import kz.sdu.dormfix.config.AuthUser;
+import kz.sdu.dormfix.domain.*;
+import kz.sdu.dormfix.dto.Dtos.*;
+import kz.sdu.dormfix.exception.ApiException;
+import kz.sdu.dormfix.repository.IncidentRepository;
+import kz.sdu.dormfix.repository.MaintenanceRequestRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Incidents group several reports that share one cause (e.g. a Wi-Fi outage on a floor).
+ * Resolving an incident completes every linked report; each student then confirms their own.
+ */
+@Service
+@Transactional
+public class IncidentService {
+
+    private final IncidentRepository incidents;
+    private final MaintenanceRequestRepository requests;
+    private final RequestService requestService;
+    private final UserService userService;
+    private final NotificationService notifications;
+
+    public IncidentService(IncidentRepository incidents, MaintenanceRequestRepository requests,
+                           RequestService requestService, UserService userService,
+                           NotificationService notifications) {
+        this.incidents = incidents;
+        this.requests = requests;
+        this.requestService = requestService;
+        this.userService = userService;
+        this.notifications = notifications;
+    }
+
+    @Transactional(readOnly = true)
+    public List<IncidentDto> list() {
+        return incidents.findAllByOrderByCreatedAtDesc().stream().map(Mapper::incident).toList();
+    }
+
+    public IncidentDto create(AuthUser me, CreateIncident dto) {
+        User admin = userService.get(me.id());
+        User worker = userService.getWorker(dto.workerId());
+
+        Incident inc = new Incident();
+        inc.setCode(String.format("INC-%02d", incidents.count() + 1));
+        inc.setTitle(dto.title().trim());
+        inc.setLocation(dto.location().trim());
+        inc.setDescription(dto.description());
+        inc.setPriority(dto.priority());
+        inc.setWorker(worker);
+        inc = incidents.save(inc);
+
+        for (Long rid : dto.requestIds()) {
+            MaintenanceRequest r = requestService.load(rid);
+            attach(inc, r, admin);
+        }
+        return Mapper.incident(inc);
+    }
+
+    public IncidentDto changeStatus(AuthUser me, Long id, IncidentStatus status) {
+        Incident inc = load(id);
+        User admin = userService.get(me.id());
+        inc.setStatus(status);
+        inc.setUpdatedAt(Instant.now());
+        Instant now = Instant.now();
+
+        for (MaintenanceRequest r : inc.getRequests()) {
+            if (status == IncidentStatus.IN_PROGRESS && (r.getStatus() == RequestStatus.NEW || r.getStatus() == RequestStatus.ASSIGNED)) {
+                r.setStatus(RequestStatus.IN_PROGRESS);
+                r.touch();
+                requestService.addUpdate(r, admin, UpdateType.STATUS, "Work started on " + inc.getCode() + ".");
+                notifications.notify(r.getReporter(), "Repair started",
+                        inc.getCode() + ": " + inc.getTitle() + " is being fixed.", r.getId());
+            }
+            if (status == IncidentStatus.RESOLVED && !r.getStatus().isResolved()) {
+                r.setStatus(RequestStatus.COMPLETED);
+                r.setCompletedAt(now);
+                r.touch();
+                requestService.addUpdate(r, admin, UpdateType.STATUS,
+                        "Fixed as part of " + inc.getCode() + ". Please check and confirm.");
+                notifications.notify(r.getReporter(), "Your repair is complete",
+                        inc.getCode() + " was resolved. Check your room and confirm.", r.getId());
+            }
+        }
+        if (status == IncidentStatus.RESOLVED) inc.setResolvedAt(now);
+        return Mapper.incident(inc);
+    }
+
+    public IncidentDto changeWorker(AuthUser me, Long id, Long workerId) {
+        Incident inc = load(id);
+        User worker = userService.getWorker(workerId);
+        inc.setWorker(worker);
+        inc.setUpdatedAt(Instant.now());
+        for (MaintenanceRequest r : inc.getRequests()) {
+            moveToWorker(r, worker);
+        }
+        notifications.notify(worker, "Incident assigned", inc.getCode() + ": " + inc.getTitle() + " · " + inc.getLocation(), null);
+        return Mapper.incident(inc);
+    }
+
+    public IncidentDto link(AuthUser me, Long id, Long requestId) {
+        Incident inc = load(id);
+        MaintenanceRequest r = requestService.load(requestId);
+        if (r.getIncident() != null && !r.getIncident().getId().equals(id)) {
+            throw ApiException.badRequest("This report already belongs to " + r.getIncident().getCode());
+        }
+        attach(inc, r, userService.get(me.id()));
+        inc.setUpdatedAt(Instant.now());
+        return Mapper.incident(inc);
+    }
+
+    public IncidentDto unlink(AuthUser me, Long id, Long requestId) {
+        Incident inc = load(id);
+        MaintenanceRequest r = requestService.load(requestId);
+        if (r.getIncident() == null || !r.getIncident().getId().equals(id)) {
+            throw ApiException.badRequest("This report isn't linked to " + inc.getCode());
+        }
+        r.setIncident(null);
+        r.touch();
+        inc.getRequests().remove(r);
+        inc.setUpdatedAt(Instant.now());
+        requestService.addUpdate(r, userService.get(me.id()), UpdateType.STATUS, "Unlinked from " + inc.getCode() + ".");
+        return Mapper.incident(inc);
+    }
+
+    private void attach(Incident inc, MaintenanceRequest r, User admin) {
+        if (r.getIncident() != null && r.getIncident().getId().equals(inc.getId())) return;
+        if (r.getIncident() != null) {
+            throw ApiException.badRequest(Mapper.number(r) + " already belongs to " + r.getIncident().getCode());
+        }
+        r.setIncident(inc);
+        moveToWorker(r, inc.getWorker());
+        if (r.getStatus() == RequestStatus.NEW) r.setStatus(RequestStatus.ASSIGNED);
+        r.touch();
+        inc.getRequests().add(r);
+        requestService.addUpdate(r, admin, UpdateType.STATUS,
+                "Linked to " + inc.getCode() + " (" + inc.getTitle() + "). "
+                        + inc.getWorker().getFullName() + " is handling the shared cause.");
+        notifications.notify(r.getReporter(), "Your report was grouped",
+                "Several students reported the same problem. " + inc.getCode() + ": " + inc.getTitle() + ".", r.getId());
+    }
+
+    /** A booked hour belongs to a specific worker, so it is released when the worker changes. */
+    private void moveToWorker(MaintenanceRequest r, User worker) {
+        if (r.getWorker() != null && !r.getWorker().getId().equals(worker.getId())) {
+            r.clearVisit();
+        }
+        r.setWorker(worker);
+        r.touch();
+    }
+
+    private Incident load(Long id) {
+        return incidents.findById(id).orElseThrow(() -> ApiException.notFound("Incident"));
+    }
+
+    /** Active reports that are not linked to any incident yet. */
+    @Transactional(readOnly = true)
+    public List<RequestDto> linkCandidates() {
+        List<RequestStatus> active = new ArrayList<>(List.of(RequestStatus.NEW, RequestStatus.ASSIGNED, RequestStatus.IN_PROGRESS));
+        return Mapper.requests(requests.findByIncidentIsNullAndStatusIn(active));
+    }
+}

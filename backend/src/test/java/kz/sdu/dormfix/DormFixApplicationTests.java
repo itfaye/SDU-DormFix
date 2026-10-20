@@ -1,0 +1,95 @@
+package kz.sdu.dormfix;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/** End-to-end API checks on the in-memory H2 database with demo data. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("dev")
+class DormFixApplicationTests {
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+
+    private String login(String email) throws Exception {
+        String body = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return "Bearer " + json.readTree(body).get("token").asText();
+    }
+
+    @Test
+    void rejectsRequestsWithoutToken() throws Exception {
+        mvc.perform(get("/api/requests")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void rejectsWrongPassword() throws Exception {
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"maya.chen@sdu.edu.kz\",\"password\":\"wrong\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void studentCannotOpenAdminEndpoints() throws Exception {
+        mvc.perform(get("/api/admin/stats").header("Authorization", login("maya.chen@sdu.edu.kz")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void sameSlotCannotBeBookedTwice() throws Exception {
+        String student = login("maya.chen@sdu.edu.kz");
+        JsonNode categories = json.readTree(mvc.perform(get("/api/categories").header("Authorization", student))
+                .andReturn().getResponse().getContentAsString());
+        long workerId = 0;
+        for (JsonNode c : categories) {
+            if (c.get("id").asText().equals("DOORS")) workerId = c.get("worker").get("id").asLong();
+        }
+        LocalDate date = LocalDate.now(ZoneId.of("Asia/Almaty")).plusDays(3);
+        String body = "{\"title\":\"Door lock is broken\",\"category\":\"DOORS\",\"priority\":\"HIGH\","
+                + "\"dorm\":\"A\",\"room\":\"214\",\"workerId\":" + workerId
+                + ",\"visitDate\":\"" + date + "\",\"visitHour\":16}";
+
+        mvc.perform(post("/api/requests").header("Authorization", student)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ASSIGNED"));
+
+        mvc.perform(post("/api/requests").header("Authorization", login("lina.park@sdu.edu.kz"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void workerMovesRequestThroughWorkflow() throws Exception {
+        String worker = login("timur.abenov@sdu.edu.kz");
+        JsonNode tasks = json.readTree(mvc.perform(get("/api/requests").header("Authorization", worker))
+                .andReturn().getResponse().getContentAsString());
+        long id = tasks.get(0).get("id").asLong();
+
+        mvc.perform(patch("/api/requests/" + id + "/status").header("Authorization", worker)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"IN_PROGRESS\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+        // a worker can't jump straight to CONFIRMED
+        mvc.perform(patch("/api/requests/" + id + "/status").header("Authorization", worker)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CONFIRMED\"}"))
+                .andExpect(status().isForbidden());
+    }
+}

@@ -1,0 +1,136 @@
+package kz.sdu.dormfix.dto;
+
+import jakarta.validation.constraints.*;
+import kz.sdu.dormfix.domain.*;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** All request/response bodies of the REST API. */
+public final class Dtos {
+
+    private Dtos() {}
+
+    // ---------- auth & users ----------
+
+    public record LoginRequest(
+            @NotBlank @Email String email,
+            @NotBlank String password) {}
+
+    public record RegisterRequest(
+            @NotBlank @Size(max = 100) String fullName,
+            @NotBlank @Email @Pattern(regexp = ".+@sdu\\.edu\\.kz$", message = "use your @sdu.edu.kz email") String email,
+            @NotBlank @Size(min = 6, max = 100) String password,
+            @NotBlank @Size(max = 10) String dorm,
+            @NotBlank @Size(max = 20) String room) {}
+
+    public record ProfileUpdate(
+            @NotBlank @Size(max = 100) String fullName,
+            @Size(max = 10) String dorm,
+            @Size(max = 20) String room) {}
+
+    public record UserDto(Long id, String fullName, String email, Role role,
+                          String dorm, String room, String specialty, Set<Category> categories) {}
+
+    public record AuthResponse(String token, UserDto user) {}
+
+    public record WorkerDto(Long id, String fullName, String specialty, Set<Category> categories) {}
+
+    public record CategoryDto(Category id, String name, WorkerDto worker) {}
+
+    public record SlotsDto(Long workerId, LocalDate date, List<Integer> hours, List<Integer> booked) {}
+
+    public record DayLoad(LocalDate date, int booked, int capacity) {}
+
+    public record WorkerSchedule(WorkerDto worker, List<DayLoad> days) {}
+
+    public record StudentDto(Long id, String fullName, String email, String dorm, String room,
+                             long activeRequests, long totalRequests) {}
+
+    // ---------- requests ----------
+
+    public record CreateRequest(
+            @NotBlank @Size(max = 120) String title,
+            @Size(max = 2000) String description,
+            @NotNull Category category,
+            @NotNull Priority priority,
+            @NotBlank @Size(max = 10) String dorm,
+            @NotBlank @Size(max = 20) String room,
+            Long workerId,
+            LocalDate visitDate,
+            Integer visitHour) {}
+
+    public record RequestDto(Long id, String number, String title, String description,
+                             Category category, Priority priority, RequestStatus status,
+                             String dorm, String room,
+                             Long reporterId, String reporterName,
+                             WorkerDto worker, LocalDate visitDate, Integer visitHour,
+                             Long incidentId, String incidentCode, Integer rating,
+                             Instant createdAt, Instant updatedAt, Instant completedAt) {}
+
+    public record StatusChange(@NotNull RequestStatus status) {}
+
+    public record Confirm(@Min(1) @Max(5) int rating) {}
+
+    public record Assignment(
+            @NotNull Long workerId,
+            LocalDate visitDate,
+            Integer visitHour,
+            Priority priority) {}
+
+    public record Comment(@NotBlank @Size(max = 2000) String text) {}
+
+    public record UpdateDto(Long id, String text, UpdateType type,
+                            Long authorId, String authorName, Role authorRole, Instant createdAt) {}
+
+    // ---------- incidents ----------
+
+    public record CreateIncident(
+            @NotBlank @Size(max = 120) String title,
+            @NotBlank @Size(max = 120) String location,
+            @Size(max = 1000) String description,
+            @NotNull Priority priority,
+            @NotNull Long workerId,
+            @NotEmpty List<Long> requestIds) {}
+
+    public record IncidentStatusChange(@NotNull IncidentStatus status) {}
+
+    public record WorkerChange(@NotNull Long workerId) {}
+
+    public record IncidentDto(Long id, String code, String title, String location, String description,
+                              Priority priority, IncidentStatus status, WorkerDto worker,
+                              List<RequestDto> requests,
+                              Instant createdAt, Instant updatedAt, Instant resolvedAt) {}
+
+    // ---------- chat, notices, notifications ----------
+
+    public record SendMessage(@NotBlank @Size(max = 1000) String text) {}
+
+    public record ChatMessageDto(Long id, String text, Long authorId, String authorName,
+                                 Role authorRole, String authorRoom, Instant createdAt) {}
+
+    public record CreateNotice(@NotBlank @Size(max = 120) String title, @Size(max = 500) String body) {}
+
+    public record NoticeDto(Long id, String title, String body, Instant createdAt) {}
+
+    public record NotificationDto(Long id, String title, String text, Long requestId,
+                                  boolean read, Instant createdAt) {}
+
+    public record UnreadCount(long count) {}
+
+    // ---------- statistics ----------
+
+    public record DayCount(LocalDate date, long count) {}
+
+    public record WorkerStats(Long id, String name, String specialty, long assigned, long resolved,
+                              Double avgHours, Double avgRating) {}
+
+    public record StatsDto(int days, long submitted, long resolved, long completed, long confirmed,
+                           double resolutionRate, Double avgResolutionHours, Double avgRating, long ratedCount,
+                           Map<Category, Long> byCategory, Map<RequestStatus, Long> byStatus,
+                           Map<Category, Double> avgHoursByCategory,
+                           List<DayCount> perDay, List<WorkerStats> workers) {}
+}

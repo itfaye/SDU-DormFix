@@ -1,0 +1,43 @@
+package kz.sdu.dormfix.web;
+
+import kz.sdu.dormfix.dto.Dtos.*;
+import kz.sdu.dormfix.service.AdminService;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/admin")
+@PreAuthorize("hasRole('ADMIN')")
+public class AdminController {
+
+    private final AdminService service;
+
+    public AdminController(AdminService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/stats")
+    public StatsDto stats(@RequestParam(defaultValue = "7") int days) {
+        return service.stats(days);
+    }
+
+    @GetMapping("/students")
+    public List<StudentDto> students() {
+        return service.students();
+    }
+
+    @GetMapping("/stats/export")
+    public ResponseEntity<byte[]> export(@RequestParam(defaultValue = "30") int days) {
+        byte[] body = service.exportCsv(days).getBytes(StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"dormfix-report-" + days + "-days.csv\"")
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .body(body);
+    }
+}

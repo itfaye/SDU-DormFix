@@ -1,0 +1,27 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: dormfix
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/dormfix}
+    username: ${DB_USER:dormfix}
+    password: ${DB_PASSWORD:dormfix}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: true
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+app:
+  jwt:
+    # Use a long random value in production (at least 32 characters)
+    secret: ${JWT_SECRET:sdu-dormfix-dev-secret-change-me-in-production-2026}
+    expiration-hours: 24
+  cors-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
+  zone: Asia/Almaty
+  seed-demo-data: ${SEED_DEMO_DATA:true}

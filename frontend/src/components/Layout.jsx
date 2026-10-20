@@ -1,0 +1,80 @@
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import Icon from "./Icon.jsx";
+import { useAuth } from "../auth.jsx";
+import { useApi } from "../hooks.js";
+import { ROLE } from "../constants.js";
+
+const NAV = {
+  STUDENT: [
+    ["/dashboard", "Dashboard", "home"],
+    ["/requests/new", "Create Request", "plus"],
+    ["/requests", "My Requests", "list"],
+    ["/notifications", "Notifications", "bell"],
+    ["/chat", "Dorm Chat", "chat"],
+    ["/profile", "Profile", "user"],
+  ],
+  WORKER: [
+    ["/dashboard", "Dashboard", "home"],
+    ["/tasks", "Assigned Tasks", "list"],
+    ["/notifications", "Notifications", "bell"],
+    ["/chat", "Dorm Chat", "chat"],
+    ["/profile", "Profile", "user"],
+  ],
+  ADMIN: [
+    ["/dashboard", "Dashboard", "home"],
+    ["/requests", "All Requests", "list"],
+    ["/incidents", "Incidents", "layers"],
+    ["/workers", "Workers & Schedule", "wrench"],
+    ["/students", "Students", "users"],
+    ["/statistics", "Statistics", "chart"],
+    ["/notifications", "Notifications", "bell"],
+    ["/chat", "Dorm Chat", "chat"],
+  ],
+};
+
+export default function Layout() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const unread = useApi("/notifications/unread-count", { interval: 20000 });
+  const count = unread.data?.count || 0;
+
+  const signOut = () => {
+    logout();
+    navigate("/login");
+  };
+
+  const links = NAV[user.role].map(([to, label, icon]) => (
+    <NavLink key={to} to={to} end={to === "/requests"}>
+      <Icon name={icon} />
+      {label}
+      {to === "/notifications" && count > 0 && <span className="count">{count}</span>}
+    </NavLink>
+  ));
+
+  return (
+    <div className="app">
+      <aside className="side">
+        <div className="logo"><Icon name="wrench" />SDU DormFix</div>
+        <div className="ws">{ROLE[user.role].toUpperCase()} WORKSPACE</div>
+        <nav aria-label="Main">{links}</nav>
+        <div className="help">Help & support<br />Campus security:<br />+7 727 307 9565</div>
+        <div className="me">
+          <b>{user.fullName}</b>
+          {user.role === "STUDENT" && <>Dorm {user.dorm} · Room {user.room}<br /></>}
+          {user.role === "WORKER" && <>{user.specialty}<br /></>}
+          <button onClick={signOut}>Sign out</button>
+        </div>
+      </aside>
+      <header className="mtop">
+        <div className="bar">
+          <div className="logo"><Icon name="wrench" />SDU DormFix</div>
+          <button className="btn sec sm" onClick={signOut}>Sign out</button>
+        </div>
+        <nav aria-label="Main">{links}</nav>
+      </header>
+      <main>
+        <Outlet context={{ refreshUnread: unread.reload }} />
+      </main>
+    </div>
+  );
+}

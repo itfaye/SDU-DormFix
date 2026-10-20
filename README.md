@@ -1,0 +1,233 @@
+# SDU DormFix
+
+**Dormitory Maintenance Management System for SDU University (Kaskelen campus).**
+
+Students report problems in their rooms, **book a visit from the right specialist**, follow the repair and confirm the result. Workers see their schedule and update task status. The dormitory office assigns workers, groups duplicate reports into incidents and tracks statistics. A shared **dorm chat** connects residents, maintenance staff and administration.
+
+| Part | Technology |
+|---|---|
+| Frontend | React 18, React Router 6, Vite |
+| Backend | Java 17, Spring Boot 3.3 (Web, Data JPA, Security, Validation) |
+| Auth | JWT (stateless), BCrypt passwords, role-based access |
+| Database | PostgreSQL 16 (H2 in-memory for quick local runs and tests) |
+| Deployment | Docker Compose (PostgreSQL + API + nginx) |
+
+![Login](docs/screenshots/01-login.png)
+
+## Team
+
+| Member | Role |
+|---|---|
+| Shakshanbay Nurassyl | Project Manager, UI/UX Design |
+| Kassym Dauren | Backend, QA |
+| Serzhanuly Yelarys | Frontend, QA |
+
+---
+
+## Quick start
+
+### Option 1: Docker (everything at once)
+
+```bash
+docker compose up --build
+```
+
+Open **http://localhost:3000**. The API runs on http://localhost:8080, PostgreSQL on port 5432.
+
+### Option 2: Run backend and frontend separately (for development)
+
+**Backend** (needs JDK 17+ and Maven, or just open `backend/` in IntelliJ IDEA):
+
+```bash
+cd backend
+# quick start with the in-memory H2 database (no PostgreSQL needed):
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
+# or with PostgreSQL (database "dormfix", user/password "dormfix"):
+mvn spring-boot:run
+```
+
+**Frontend** (needs Node.js 18+):
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open **http://localhost:5173**. Vite forwards `/api` requests to `localhost:8080`.
+
+### Demo accounts
+
+Created automatically on the first start. Password for all: **`password123`**
+
+| Role | Email |
+|---|---|
+| Administrator | `admin@sdu.edu.kz` |
+| Worker (carpenter) | `priya.nair@sdu.edu.kz` |
+| Worker (plumber) | `timur.abenov@sdu.edu.kz` |
+| Worker (IT & network) | `daniel.kim@sdu.edu.kz` |
+| Student | `maya.chen@sdu.edu.kz` |
+| Student | `lina.park@sdu.edu.kz` |
+
+Students can also create their own account on the login page (email must end with `@sdu.edu.kz`).
+Turn the demo data off with `SEED_DEMO_DATA=false`.
+
+### Run the tests
+
+```bash
+cd backend
+mvn test
+```
+
+The integration tests start the app on H2 and check sign-in, access rules, double-booking protection and the status workflow.
+
+---
+
+## Features
+
+### Student
+- **Create a request** with category, title, description, room and priority.
+- **Book a specialist**: the system picks the worker for the category; the student chooses a day and a free hour. The database guarantees one slot can't be booked twice (unique constraint on worker + date + hour).
+- Follow the request, comment on it, **confirm the repair and rate** it (1–5 stars), or send it back with "Not fixed yet".
+- Dashboard, notifications, profile.
+
+### Maintenance worker
+- Dashboard with today's visits and bookings for the week.
+- Assigned tasks: **Start work → Mark completed**.
+
+### Dormitory administrator
+- Dashboard: key numbers, requests by category and status, unassigned and urgent reports.
+- **All requests**: search, filters, assign or reschedule a worker, change priority or status, delete.
+- **Incidents**: group reports that share one cause (e.g. a Wi‑Fi outage on a floor). Resolving the incident completes every linked report and notifies the students.
+- **Workers & schedule**: booked slots per worker per day, performance and ratings.
+- **Students**: resident directory with request history.
+- **Statistics**: requests per day, resolution rate, average repair time, worker performance, **CSV export**.
+- **Campus notices** shown on student dashboards and sent as notifications.
+
+### Everyone
+- **Dorm chat** shared by residents, workers and the dormitory office.
+- **Notifications** for bookings, status changes, comments and notices.
+
+## Request workflow
+
+```
+NEW ──► ASSIGNED ──► IN_PROGRESS ──► COMPLETED ──► CONFIRMED
+ │         │              │              │             └ student confirms + rates
+ │         │              │              └ worker finishes (student may reopen)
+ │         │              └ worker starts
+ │         └ student booked a slot, or admin assigned a worker
+ └ student submitted without a time
+```
+
+| Who | Allowed changes |
+|---|---|
+| Worker | `ASSIGNED → IN_PROGRESS`, `IN_PROGRESS → COMPLETED` (own tasks only) |
+| Student | `COMPLETED → CONFIRMED` (with rating), `COMPLETED → IN_PROGRESS`, cancel while `NEW`/`ASSIGNED` |
+| Admin | any change |
+
+---
+
+## Project structure
+
+```
+sdu-dormfix/
+├── backend/                     Spring Boot REST API
+│   └── src/main/java/kz/sdu/dormfix/
+│       ├── config/              security, JWT, demo data
+│       ├── domain/              JPA entities and enums
+│       ├── repository/          Spring Data repositories
+│       ├── dto/                 request/response records
+│       ├── service/             business logic
+│       ├── web/                 REST controllers
+│       └── exception/           error handling
+├── frontend/                    React app (Vite)
+│   └── src/
+│       ├── components/          layout, tables, slot picker, charts
+│       └── pages/               student/, worker/, admin/ + shared pages
+├── prototype/index.html         clickable UI prototype (single file)
+├── docs/screenshots/
+└── docker-compose.yml
+```
+
+## Database
+
+Tables are created automatically by Hibernate (`ddl-auto: update`).
+
+| Table | Purpose |
+|---|---|
+| `users` | students, workers, administrators (role, dorm/room, specialty) |
+| `worker_categories` | which categories each worker can be booked for |
+| `maintenance_requests` | repair requests; `uk_worker_slot` prevents double booking |
+| `request_updates` | comments and status history |
+| `incidents` | groups of related requests |
+| `chat_messages` | dorm chat |
+| `notices` | campus notices |
+| `notifications` | personal notifications |
+
+## REST API
+
+All endpoints except login/register need the header `Authorization: Bearer <token>`.
+
+| Method | Endpoint | Who | Description |
+|---|---|---|---|
+| POST | `/api/auth/login` | all | Sign in, returns a JWT |
+| POST | `/api/auth/register` | all | Student self-registration |
+| GET | `/api/auth/me` | signed in | Current user |
+| PUT | `/api/auth/profile` | signed in | Update name, dorm, room |
+| GET | `/api/categories` | signed in | Categories with their worker |
+| GET | `/api/workers` | signed in | Maintenance team |
+| GET | `/api/workers/{id}/slots?date=` | signed in | Booked hours of a worker on a day |
+| GET | `/api/workers/schedule?days=7` | admin, worker | Booked slots per worker per day |
+| GET | `/api/requests` | signed in | Own (student), assigned (worker) or all (admin) |
+| POST | `/api/requests` | student, admin | Create a request, optionally with a booking |
+| GET | `/api/requests/{id}` | involved | Request details |
+| PATCH | `/api/requests/{id}/status` | involved | Change status (see workflow rules) |
+| POST | `/api/requests/{id}/confirm` | student | Confirm with a 1–5 rating |
+| PUT | `/api/requests/{id}/assignment` | admin | Assign worker, time, priority |
+| DELETE | `/api/requests/{id}` | student, admin | Cancel / delete |
+| GET/POST | `/api/requests/{id}/updates` | involved | Comments and history |
+| GET/POST | `/api/incidents` | admin | List / create incidents |
+| GET | `/api/incidents/candidates` | admin | Active requests not linked to an incident |
+| PATCH | `/api/incidents/{id}/status` | admin | `IN_PROGRESS` or `RESOLVED` |
+| PUT | `/api/incidents/{id}/worker` | admin | Change the worker |
+| POST/DELETE | `/api/incidents/{id}/requests/{requestId}` | admin | Link / unlink a request |
+| GET/POST | `/api/chat?afterId=` | signed in | Dorm chat (client polls every 3 s) |
+| GET/POST | `/api/notices` | all / admin | Campus notices |
+| GET | `/api/notifications` | signed in | Personal notifications |
+| GET | `/api/notifications/unread-count` | signed in | Badge count |
+| POST | `/api/notifications/read-all` | signed in | Mark all as read |
+| GET | `/api/admin/stats?days=` | admin | Statistics |
+| GET | `/api/admin/stats/export?days=` | admin | CSV report |
+| GET | `/api/admin/students` | admin | Student directory |
+
+## Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DB_URL` | `jdbc:postgresql://localhost:5432/dormfix` | Database URL |
+| `DB_USER` / `DB_PASSWORD` | `dormfix` / `dormfix` | Database credentials |
+| `JWT_SECRET` | dev value | **Change in production**, 32+ characters |
+| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Allowed frontend origins |
+| `SEED_DEMO_DATA` | `true` | Create demo accounts on an empty database |
+| `VITE_API_URL` (frontend) | empty | Backend URL if it's on another host |
+
+## Ideas for the next iterations
+
+- Photo attachments on requests.
+- WebSocket (STOMP) for instant chat and notifications instead of polling.
+- Email or Telegram notifications.
+- Flyway migrations instead of `ddl-auto`.
+- Admin screens to add workers and edit their categories.
+
+## Screenshots
+
+| Student dashboard | Booking a specialist |
+|---|---|
+| ![](docs/screenshots/02-student-dashboard.png) | ![](docs/screenshots/03-booking.png) |
+| **Admin dashboard** | **Incidents** |
+| ![](docs/screenshots/05-admin-dashboard.png) | ![](docs/screenshots/06-incidents.png) |
+| **Dorm chat** | **Statistics** |
+| ![](docs/screenshots/07-dorm-chat.png) | ![](docs/screenshots/09-statistics.png) |
+
+---
+SDU University · Project Management course · 2026
