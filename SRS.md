@@ -622,11 +622,11 @@ erDiagram
 
 | Sprint | Weeks | Dates | Goal | Stories | SP |
 |---|---|---|---|---|---|
-| 1 | 6–7 | Oct 19 – Nov 1, 2026 | Registration, login, profile and request creation; shared UI kit | US1, US2, US3, US4, US5, US6, US7, US8 | 26 |
-| 2 | 8–9 | Nov 2 – Nov 15, 2026 | Full repair path New → Completed; workers; assignment (MVP) | US9, US10, US11, US12, US13, US14, US15, US16, US17 | 26 |
-| 3 | 10–11 | Nov 16 – Nov 29, 2026 | Notifications, confirmation, rating, filters, history, password reset | US18, US19, US20, US21, US22, US23, US24, US27 | 25 |
-| 4 | 12–13 | Nov 30 – Dec 13, 2026 | Statistics, incidents, student management, chat; responsive pass | US25, US26, US28, US29 | 21 |
-| 5 | 14–15 | Dec 14 – Dec 27, 2026 | Testing, bug fixing, deployment, final defense | — | — |
+| 1 | 6–7 | Oct 5 – Oct 18, 2026 | Registration, login, profile and request creation; shared UI kit | US1, US2, US3, US4, US5, US6, US7, US8 | 26 |
+| 2 | 8–9 | Oct 19 – Nov 1, 2026 | Full repair path New → Completed; workers; assignment (MVP) | US9, US10, US11, US12, US13, US14, US15, US16, US17 | 26 |
+| 3 | 10–11 | Nov 2 – Nov 15, 2026 | Notifications, confirmation, rating, filters, history, password reset | US18, US19, US20, US21, US22, US23, US24, US27 | 25 |
+| 4 | 12–13 | Nov 16 – Nov 29 , 2026 | Statistics, incidents, student management, chat; responsive pass | US25, US26, US28, US29 | 21 |
+| 5 | 14–15 | Nov 30 – Dec 13, 2026 | Testing, bug fixing, deployment, final defense | — | — |
 | **Total** | | | | **29** | **98** |
 
 The detailed tasks for each sprint are on the *Sprint Plan* and *Sprint Backlog* sheets of the workbook.
