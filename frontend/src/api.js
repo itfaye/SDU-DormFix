@@ -65,3 +65,30 @@ export async function download(path, filename) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** Uploads photos (multipart) and returns their URLs. */
+export async function uploadFiles(files) {
+  const form = new FormData();
+  for (const f of files) form.append("files", f);
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  let res;
+  try {
+    res = await fetch(`${BASE}/api/uploads`, { method: "POST", headers, body: form });
+  } catch {
+    throw new Error("Can't reach the server. Is the backend running?");
+  }
+  if (!res.ok) {
+    let message = `Upload failed (${res.status})`;
+    try {
+      const data = await res.json();
+      if (data.message) message = data.message;
+    } catch { /* not JSON */ }
+    throw new Error(message);
+  }
+  return res.json();
+}
+
+/** Full URL for a photo returned by the backend (e.g. "/uploads/xyz.jpg"). */
+export function fileUrl(path) {
+  return `${BASE}${path}`;
+}

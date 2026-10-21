@@ -15,7 +15,7 @@ public final class Dtos {
     private Dtos() {}
 
     // ---------- auth & users ----------
-
+    
     public record LoginRequest(
             @NotBlank @Email String email,
             @NotBlank String password) {}
@@ -31,6 +31,12 @@ public final class Dtos {
             @NotBlank @Size(max = 100) String fullName,
             @Size(max = 10) String dorm,
             @Size(max = 20) String room) {}
+
+    public record SduLoginRequest(@NotBlank String sduId, @NotBlank String password) {}
+
+    public record SduVerifyRequest(@NotBlank String pendingId, @NotBlank String code) {}
+
+    public record SduAuthResponse(@NotBlank String status, String token, String pendingId, UserDto user) {}
 
     public record UserDto(Long id, String fullName, String email, Role role,
                           String dorm, String room, String specialty, Set<Category> categories) {}
@@ -53,23 +59,25 @@ public final class Dtos {
     // ---------- requests ----------
 
     public record CreateRequest(
-            @NotBlank @Size(max = 120) String title,
-            @Size(max = 2000) String description,
-            @NotNull Category category,
-            @NotNull Priority priority,
-            @NotBlank @Size(max = 10) String dorm,
-            @NotBlank @Size(max = 20) String room,
-            Long workerId,
-            LocalDate visitDate,
-            Integer visitHour) {}
+        @NotBlank @Size(max = 120) String title,
+        @Size(max = 2000) String description,
+        @NotNull Category category,
+        @NotNull Priority priority,
+        @NotBlank @Size(max = 10) String dorm,
+        @NotBlank @Size(max = 20) String room,
+        Long workerId,
+        LocalDate visitDate,
+        Integer visitHour,
+        List<String> photoUrls) {}
 
     public record RequestDto(Long id, String number, String title, String description,
-                             Category category, Priority priority, RequestStatus status,
-                             String dorm, String room,
-                             Long reporterId, String reporterName,
-                             WorkerDto worker, LocalDate visitDate, Integer visitHour,
-                             Long incidentId, String incidentCode, Integer rating,
-                             Instant createdAt, Instant updatedAt, Instant completedAt) {}
+                         Category category, Priority priority, RequestStatus status,
+                         String dorm, String room,
+                         Long reporterId, String reporterName,
+                         WorkerDto worker, LocalDate visitDate, Integer visitHour,
+                         Long incidentId, String incidentCode, Integer rating,
+                         Instant createdAt, Instant updatedAt, Instant completedAt,
+                         List<String> photoUrls) {}
 
     public record StatusChange(@NotNull RequestStatus status) {}
 
@@ -81,10 +89,11 @@ public final class Dtos {
             Integer visitHour,
             Priority priority) {}
 
-    public record Comment(@NotBlank @Size(max = 2000) String text) {}
+    public record Comment(@NotBlank @Size(max = 2000) String text, List<String> photoUrls) {}
 
     public record UpdateDto(Long id, String text, UpdateType type,
-                            Long authorId, String authorName, Role authorRole, Instant createdAt) {}
+                        Long authorId, String authorName, Role authorRole, Instant createdAt,
+                        List<String> photoUrls) {}
 
     // ---------- incidents ----------
 

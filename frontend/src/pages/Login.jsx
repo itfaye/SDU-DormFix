@@ -12,24 +12,42 @@ const DEMO = {
 };
 
 export default function Login() {
-  const { login, register } = useAuth();
+  const { login, register, sduLogin, sduVerifyCode } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState("login");
+  const [mode, setMode] = useState("login"); // login | register | sdu | sdu-code
   const [role, setRole] = useState("STUDENT");
   const [form, setForm] = useState({ email: "", password: "", fullName: "", dorm: "", room: "" });
+  const [sdu, setSdu] = useState({ sduId: "", password: "", code: "" });
+  const [pendingId, setPendingId] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const setS = (k) => (e) => setSdu({ ...sdu, [k]: e.target.value });
 
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
-      if (mode === "login") await login(form.email, form.password);
-      else await register(form);
-      navigate("/dashboard");
+      if (mode === "login") {
+        await login(form.email, form.password);
+        navigate("/dashboard");
+      } else if (mode === "register") {
+        await register(form);
+        navigate("/dashboard");
+      } else if (mode === "sdu") {
+        const res = await sduLogin(sdu.sduId.trim(), sdu.password);
+        if (res.status === "TWO_FACTOR_REQUIRED") {
+          setPendingId(res.pendingId);
+          setMode("sdu-code");
+        } else {
+          navigate("/dashboard");
+        }
+      } else if (mode === "sdu-code") {
+        await sduVerifyCode(pendingId, sdu.code.trim());
+        navigate("/dashboard");
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -38,6 +56,13 @@ export default function Login() {
   };
 
   const fillDemo = () => setForm({ ...form, email: DEMO[role], password: "password123" });
+
+  const backToSdu = () => {
+    setMode("sdu");
+    setPendingId(null);
+    setSdu({ ...sdu, code: "" });
+    setError("");
+  };
 
   return (
     <div className="login">
@@ -54,60 +79,123 @@ export default function Login() {
         </section>
 
         <form className="signin" onSubmit={submit}>
-          <h1>{mode === "login" ? "Welcome back" : "Create your account"}</h1>
-          <p className="sub">
-            {mode === "login" ? "Sign in with your university account." : "For SDU students living in the dormitory."}
-          </p>
+          {mode === "sdu-code" ? (
+            <>
+              <h1>Confirm it's you</h1>
+              <p className="sub">We've sent a code to your SDU email. Enter it below.</p>
+              <ErrorBox error={error} />
+              <label className="fbox"><span>Confirmation code</span>
+                <input required value={sdu.code} onChange={setS("code")} autoFocus
+                       inputMode="numeric" autoComplete="one-time-code" />
+              </label>
+              <button className="btn block" disabled={busy}>
+                <Icon name="arrow" />{busy ? "Checking…" : "Confirm"}
+              </button>
+              <p className="authswitch">
+                <button type="button" className="linkbtn" onClick={backToSdu}>Back</button>
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>{mode === "login" ? "Welcome back" : mode === "register" ? "Create your account" : "Sign in with SDU ID"}</h1>
+              <p className="sub">
+                {mode === "sdu"
+                  ? "Use your my.sdu.edu.kz student ID and password."
+                  : mode === "login" ? "Sign in with your university account." : "For SDU students living in the dormitory."}
+              </p>
 
-          {mode === "login" && (
-            <div className="roletabs" role="group" aria-label="Role">
-              {[["STUDENT", "Student"], ["WORKER", "Worker"], ["ADMIN", "Administrator"]].map(([k, v]) => (
-                <button key={k} type="button" aria-pressed={role === k} onClick={() => setRole(k)}>{v}</button>
-              ))}
-            </div>
+              {mode === "login" && (
+                <div className="roletabs" role="group" aria-label="Role">
+                  {[["STUDENT", "Student"], ["WORKER", "Worker"], ["ADMIN", "Administrator"]].map(([k, v]) => (
+                    <button key={k} type="button" aria-pressed={role === k} onClick={() => setRole(k)}>{v}</button>
+                  ))}
+                </div>
+              )}
+
+              <ErrorBox error={error} />
+
+              {mode === "register" && (
+                <label className="fbox"><span>Full name</span>
+                  <input required value={form.fullName} onChange={set("fullName")} autoComplete="name" />
+                </label>
+              )}
+
+              {mode === "sdu" ? (
+                <>
+                  <label className="fbox"><span>SDU student ID</span>
+                    <input required value={sdu.sduId} onChange={setS("sduId")} placeholder="250118024" autoFocus />
+                  </label>
+                  <label className="fbox"><span>Password</span>
+                    <input type="password" required value={sdu.password} onChange={setS("password")}
+                           autoComplete="current-password" />
+                  </label>
+                </>
+              ) : (
+                <>
+                  <label className="fbox"><span>University email</span>
+                    <input type="email" required value={form.email} onChange={set("email")}
+                           placeholder={DEMO[role]} autoComplete="username" />
+                  </label>
+                  <label className="fbox"><span>Password</span>
+                    <input type="password" required minLength={mode === "register" ? 6 : undefined}
+                           value={form.password} onChange={set("password")}
+                           autoComplete={mode === "login" ? "current-password" : "new-password"} />
+                  </label>
+                </>
+              )}
+
+              {mode === "register" && (
+                <div className="fgrid">
+                  <label className="fbox"><span>Dorm</span><input required value={form.dorm} onChange={set("dorm")} placeholder="A" /></label>
+                  <label className="fbox"><span>Room</span><input required value={form.room} onChange={set("room")} placeholder="214" /></label>
+                </div>
+              )}
+
+              <button className="btn block" disabled={busy}>
+                <Icon name="arrow" />{busy ? "Please wait…" : mode === "login" ? "Sign in" : mode === "register" ? "Create account" : "Continue"}
+              </button>
+
+              {mode === "login" && (
+                <p className="authswitch">
+                  <button type="button" className="linkbtn" onClick={() => { setMode("sdu"); setError(""); }}>
+                    Sign in with SDU ID
+                  </button>
+                </p>
+              )}
+              {mode === "sdu" && (
+                <p className="authswitch">
+                  <button type="button" className="linkbtn" onClick={() => { setMode("login"); setError(""); }}>
+                    Back to email sign in
+                  </button>
+                </p>
+              )}
+
+              {mode === "login" && (
+                <p className="authswitch">
+                  New student?{" "}
+                  <button type="button" className="linkbtn" onClick={() => { setMode("register"); setError(""); }}>
+                    Create an account
+                  </button>
+                </p>
+              )}
+              {mode === "register" && (
+                <p className="authswitch">
+                  Already have an account?{" "}
+                  <button type="button" className="linkbtn" onClick={() => { setMode("login"); setError(""); }}>
+                    Sign in
+                  </button>
+                </p>
+              )}
+
+              {mode === "login" && (
+                <div className="demo">
+                  Demo account for this role: <b>{DEMO[role]}</b> / <b>password123</b>{" "}
+                  <button type="button" onClick={fillDemo}>Fill in</button>
+                </div>
+              )}
+              <p className="fine">Access is provided by SDU University. Workers and administrators get their accounts from the dormitory office.</p>
+            </>
           )}
-
-          <ErrorBox error={error} />
-
-          {mode === "register" && (
-            <label className="fbox"><span>Full name</span>
-              <input required value={form.fullName} onChange={set("fullName")} autoComplete="name" />
-            </label>
-          )}
-          <label className="fbox"><span>University email</span>
-            <input type="email" required value={form.email} onChange={set("email")}
-                   placeholder={DEMO[role]} autoComplete="username" />
-          </label>
-          <label className="fbox"><span>Password</span>
-            <input type="password" required minLength={mode === "register" ? 6 : undefined}
-                   value={form.password} onChange={set("password")}
-                   autoComplete={mode === "login" ? "current-password" : "new-password"} />
-          </label>
-          {mode === "register" && (
-            <div className="fgrid">
-              <label className="fbox"><span>Dorm</span><input required value={form.dorm} onChange={set("dorm")} placeholder="A" /></label>
-              <label className="fbox"><span>Room</span><input required value={form.room} onChange={set("room")} placeholder="214" /></label>
-            </div>
-          )}
-
-          <button className="btn block" disabled={busy}>
-            <Icon name="arrow" />{busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
-          </button>
-
-          <p className="authswitch">
-            {mode === "login" ? "New student? " : "Already have an account? "}
-            <button type="button" className="linkbtn" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}>
-              {mode === "login" ? "Create an account" : "Sign in"}
-            </button>
-          </p>
-
-          {mode === "login" && (
-            <div className="demo">
-              Demo account for this role: <b>{DEMO[role]}</b> / <b>password123</b>{" "}
-              <button type="button" onClick={fillDemo}>Fill in</button>
-            </div>
-          )}
-          <p className="fine">Access is provided by SDU University. Workers and administrators get their accounts from the dormitory office.</p>
         </form>
       </div>
       <div className="login-foot"><span>© 2026 SDU DormFix</span><span>Privacy · Help</span></div>

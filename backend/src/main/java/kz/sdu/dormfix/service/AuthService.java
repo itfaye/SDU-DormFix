@@ -1,5 +1,8 @@
 package kz.sdu.dormfix.service;
 
+import kz.sdu.dormfix.auth.AuthProvider;
+import kz.sdu.dormfix.auth.LoginOutcome;
+import kz.sdu.dormfix.auth.SduProfile;
 import kz.sdu.dormfix.config.AuthUser;
 import kz.sdu.dormfix.config.JwtService;
 import kz.sdu.dormfix.domain.Role;
@@ -12,6 +15,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Service
 @Transactional
 public class AuthService {
@@ -20,12 +25,15 @@ public class AuthService {
     private final PasswordEncoder encoder;
     private final JwtService jwt;
     private final UserService userService;
+    private final AuthProvider sduAuthProvider;
 
-    public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwt, UserService userService) {
+    public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwt,
+                        UserService userService, AuthProvider sduAuthProvider) {
         this.users = users;
         this.encoder = encoder;
         this.jwt = jwt;
         this.userService = userService;
+        this.sduAuthProvider = sduAuthProvider;
     }
 
     @Transactional(readOnly = true)
@@ -50,6 +58,41 @@ public class AuthService {
         u.setRoom(req.room().trim());
         u = users.save(u);
         return new AuthResponse(jwt.createToken(u), Mapper.user(u));
+    }
+
+    public SduAuthResponse sduLogin(SduLoginRequest req) {
+    LoginOutcome outcome = sduAuthProvider.login(req.sduId().trim(), req.password());
+
+    if (outcome instanceof LoginOutcome.Success s) {
+        return issueSduToken(s.profile());
+    }
+    if (outcome instanceof LoginOutcome.TwoFactorRequired t) {
+        return new SduAuthResponse("TWO_FACTOR_REQUIRED", null, t.pendingId(), null);
+    }
+    throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid SDU ID or password");
+    }
+
+    public SduAuthResponse sduVerifyCode(SduVerifyRequest req) {
+        SduProfile profile = sduAuthProvider.verifyCode(req.pendingId(), req.code())
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid or expired code"));
+        return issueSduToken(profile);
+    }
+
+    private SduAuthResponse issueSduToken(SduProfile profile) {
+        User u = users.findBySduId(profile.sduId()).orElseGet(User::new);
+        boolean isNew = u.getId() == null;
+
+        u.setFullName((profile.firstName() + " " + profile.lastName()).trim());
+        u.setSduId(profile.sduId());
+        if (isNew) {
+            u.setRole(Role.STUDENT);
+            // студенты входят по SDU ID, а не по email/паролю; это поля-заглушки
+            // для схемы, рассчитанной на обычную регистрацию
+            u.setEmail(profile.sduId() + "@sdu.placeholder");
+            u.setPasswordHash(encoder.encode(UUID.randomUUID().toString()));
+        }
+        u = users.save(u);
+        return new SduAuthResponse("SUCCESS", jwt.createToken(u), null, Mapper.user(u));
     }
 
     @Transactional(readOnly = true)

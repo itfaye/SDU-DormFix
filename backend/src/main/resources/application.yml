@@ -9,6 +9,10 @@ spring:
     username: ${DB_USER:dormfix}
     password: ${DB_PASSWORD:dormfix}
   jpa:
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 25MB
     hibernate:
       ddl-auto: update
     open-in-view: true
@@ -25,3 +29,4 @@ app:
   cors-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
   zone: Asia/Almaty
   seed-demo-data: ${SEED_DEMO_DATA:true}
+  uploads-dir: ${UPLOADS_DIR:uploads}

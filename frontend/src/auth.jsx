@@ -35,13 +35,30 @@ export function AuthProvider({ children }) {
     return res.user;
   }, []);
 
+  // SDU ID + пароль -> либо сразу успех, либо просит код с почты
+  const sduLogin = useCallback(async (sduId, password) => {
+    const res = await api("/auth/sdu-login", { method: "POST", body: { sduId, password } });
+    if (res.status === "SUCCESS") {
+      setToken(res.token);
+      setUser(res.user);
+    }
+    return res; // {status, pendingId, user?}
+  }, []);
+
+  const sduVerifyCode = useCallback(async (pendingId, code) => {
+    const res = await api("/auth/sdu-verify-code", { method: "POST", body: { pendingId, code } });
+    setToken(res.token);
+    setUser(res.user);
+    return res.user;
+  }, []);
+
   const logout = useCallback(() => {
     setToken(null);
     setUser(null);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, setUser, ready, login, register, logout }}>
+    <AuthContext.Provider value={{ user, setUser, ready, login, register, logout, sduLogin, sduVerifyCode }}>
       {children}
     </AuthContext.Provider>
   );

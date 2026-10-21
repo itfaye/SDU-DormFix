@@ -7,6 +7,7 @@ import { useApi } from "../../hooks.js";
 import { useToast } from "../../toast.jsx";
 import { api } from "../../api.js";
 import { CATEGORIES, PRIORITY, fmtDay, initials, pad, ymd } from "../../constants.js";
+import PhotoPicker from "../../components/PhotoPicker.jsx";
 
 export default function CreateRequest() {
   const { user } = useAuth();
@@ -16,6 +17,7 @@ export default function CreateRequest() {
   const [f, setF] = useState({
     category: null, title: "", description: "", priority: "MEDIUM",
     dorm: user.dorm || "", room: user.room || "", when: "book", date: ymd(new Date()), hour: null,
+    photos: [],
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -34,7 +36,7 @@ export default function CreateRequest() {
         method: "POST",
         body: {
           title: f.title, description: f.description, category: f.category, priority: f.priority,
-          dorm: f.dorm, room: f.room,
+          dorm: f.dorm, room: f.room, photoUrls: f.photos,
           ...(booking ? { workerId: worker.id, visitDate: f.date, visitHour: f.hour } : {}),
         },
       });
@@ -70,6 +72,9 @@ export default function CreateRequest() {
             <i className="hint">A short summary helps us find the right specialist.</i>
           </label>
           <label className="fbox"><span>Description</span>
+          <span className="lbl">Photos (optional)</span>
+            <p className="cs">A photo helps the specialist bring the right tools.</p>
+            <PhotoPicker value={f.photos} onChange={(photos) => set({ photos })} />
             <textarea rows={3} maxLength={2000} placeholder="What happened, when it started, anything you've already tried"
                       value={f.description} onChange={(e) => set({ description: e.target.value })} />
           </label>

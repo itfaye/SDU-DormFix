@@ -73,6 +73,12 @@ public class MaintenanceRequest {
     /** 1-5 stars, set when the student confirms the repair. */
     private Integer rating;
 
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "request_photos", joinColumns = @JoinColumn(name = "request_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "url", length = 300)
+    private List<String> photoUrls = new ArrayList<>();
+
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 

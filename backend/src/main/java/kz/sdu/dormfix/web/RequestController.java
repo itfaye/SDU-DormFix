@@ -70,7 +70,7 @@ public class RequestController {
     @PostMapping("/{id}/updates")
     @ResponseStatus(HttpStatus.CREATED)
     public UpdateDto comment(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
-                             @Valid @RequestBody Comment dto) {
-        return service.comment(me, id, dto.text());
+                         @Valid @RequestBody Comment dto) {
+        return service.comment(me, id, dto.text(), dto.photoUrls());
     }
 }

@@ -38,4 +38,14 @@ public class AuthController {
     public UserDto updateProfile(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody ProfileUpdate dto) {
         return auth.updateProfile(me, dto);
     }
+    
+    @PostMapping("/sdu-login")
+    public SduAuthResponse sduLogin(@Valid @RequestBody SduLoginRequest req) {
+        return auth.sduLogin(req);
+    }
+
+    @PostMapping("/sdu-verify-code")
+    public SduAuthResponse sduVerifyCode(@Valid @RequestBody SduVerifyRequest req) {
+        return auth.sduVerifyCode(req);
+    }
 }

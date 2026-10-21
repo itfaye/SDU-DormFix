@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.ArrayList;
 
 /** Repair requests: creation with booking, the status workflow, assignment and comments. */
 @Service
@@ -78,6 +79,8 @@ public class RequestService {
         r.setDorm(dto.dorm().trim());
         r.setRoom(dto.room().trim());
         r.setReporter(reporter);
+
+        if (dto.photoUrls() != null) r.setPhotoUrls(new ArrayList<>(dto.photoUrls()));
 
         User worker = null;
         if (dto.workerId() != null) {
@@ -223,14 +226,14 @@ public class RequestService {
         requests.delete(r);
     }
 
-    public UpdateDto comment(AuthUser me, Long id, String text) {
-        MaintenanceRequest r = loadVisible(me, id);
-        User author = userService.get(me.id());
-        RequestUpdate u = addUpdate(r, author, UpdateType.COMMENT, text.trim());
-        String title = "New comment from " + author.getFullName();
-        if (!isReporter(me, r)) notifications.notify(r.getReporter(), title, r.getTitle(), r.getId());
-        if (r.getWorker() != null && !isWorkerOf(me, r)) notifications.notify(r.getWorker(), title, r.getTitle(), r.getId());
-        return Mapper.update(u);
+    public UpdateDto comment(AuthUser me, Long id, String text, List<String> photoUrls) {
+    MaintenanceRequest r = loadVisible(me, id);
+    User author = userService.get(me.id());
+    RequestUpdate u = addUpdate(r, author, UpdateType.COMMENT, text.trim(), photoUrls);
+    String title = "New comment from " + author.getFullName();
+    if (!isReporter(me, r)) notifications.notify(r.getReporter(), title, r.getTitle(), r.getId());
+    if (r.getWorker() != null && !isWorkerOf(me, r)) notifications.notify(r.getWorker(), title, r.getTitle(), r.getId());
+    return Mapper.update(u);
     }
 
     // ---------- helpers ----------
@@ -247,11 +250,16 @@ public class RequestService {
     }
 
     RequestUpdate addUpdate(MaintenanceRequest r, User author, UpdateType type, String text) {
+        return addUpdate(r, author, type, text, null);
+    }
+
+    RequestUpdate addUpdate(MaintenanceRequest r, User author, UpdateType type, String text, List<String> photoUrls) {
         RequestUpdate u = new RequestUpdate();
         u.setRequest(r);
         u.setAuthor(author);
         u.setType(type);
         u.setText(text);
+        if (photoUrls != null) u.setPhotoUrls(new ArrayList<>(photoUrls));
         r.getUpdates().add(u);
         return updates.save(u);
     }

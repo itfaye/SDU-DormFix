@@ -6,6 +6,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 /** A comment or a status change shown in the request's history. */
 @Entity
@@ -33,6 +35,12 @@ public class RequestUpdate {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private UpdateType type;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "update_photos", joinColumns = @JoinColumn(name = "update_id"))
+    @OrderColumn(name = "position")
+    @Column(name = "url", length = 300)
+    private List<String> photoUrls = new ArrayList<>();
 
     @Column(nullable = false)
     private Instant createdAt = Instant.now();

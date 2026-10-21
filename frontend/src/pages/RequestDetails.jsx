@@ -7,10 +7,12 @@ import {
 import { useAuth } from "../auth.jsx";
 import { useApi } from "../hooks.js";
 import { useToast } from "../toast.jsx";
-import { api } from "../api.js";
+import { api, fileUrl } from "../api.js";
 import {
   CATEGORIES, PRIORITY, ROLE, STATUS, STATUS_ORDER, fmtTime, fmtVisit, initials, stars, ymd,
 } from "../constants.js";
+
+import PhotoPicker from "../components/PhotoPicker.jsx";
 
 export default function RequestDetails() {
   const { id } = useParams();
@@ -20,6 +22,7 @@ export default function RequestDetails() {
   const req = useApi(`/requests/${id}`, { interval: 20000 });
   const updates = useApi(`/requests/${id}/updates`, { interval: 20000 });
   const [comment, setComment] = useState("");
+  const [commentPhotos, setCommentPhotos] = useState([]);
   const [rating, setRating] = useState(0);
   const [busy, setBusy] = useState(false);
 
@@ -69,15 +72,16 @@ export default function RequestDetails() {
   };
 
   const postComment = async () => {
-    if (!comment.trim()) return;
-    try {
-      await api(`/requests/${id}/updates`, { method: "POST", body: { text: comment } });
-      setComment("");
-      updates.reload();
-    } catch (e) {
-      toast(e.message);
-    }
-  };
+  if (!comment.trim()) return;
+  try {
+    await api(`/requests/${id}/updates`, { method: "POST", body: { text: comment, photoUrls: commentPhotos } });
+    setComment("");
+    setCommentPhotos([]);
+    updates.reload();
+  } catch (e) {
+    toast(e.message);
+  }
+};
 
   // ---------- role actions ----------
   let headerActions = null;
@@ -145,6 +149,15 @@ export default function RequestDetails() {
               {r.description || <span style={{ color: "var(--ink-2)" }}>No description.</span>}
             </p>
             {r.rating && <p className="note">Student rating: {stars(r.rating)}</p>}
+            {r.photoUrls?.length > 0 && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+              {r.photoUrls.map((url) => (
+                <a key={url} href={fileUrl(url)} target="_blank" rel="noreferrer">
+                  <img src={fileUrl(url)} alt="" style={{ width: 90, height: 90, objectFit: "cover", borderRadius: 8 }} />
+                </a>
+                ))}
+            </div>
+            )}
           </div>
           <div className="card">
             <h3>Comments & updates</h3>
@@ -156,6 +169,15 @@ export default function RequestDetails() {
                   <div>
                     <div className="h"><b>{u.authorName}</b> · {ROLE[u.authorRole]} · {fmtTime(u.createdAt)}</div>
                     <div className="txt">{u.text}</div>
+                    {u.photoUrls?.length > 0 && (
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 6 }}>
+                    {u.photoUrls.map((url) => (
+                    <a key={url} href={fileUrl(url)} target="_blank" rel="noreferrer">
+                    <img src={fileUrl(url)} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8 }} />
+                    </a>
+                    ))}
+                    </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -163,9 +185,14 @@ export default function RequestDetails() {
             </div>
             <textarea className="box" maxLength={2000} placeholder="Add a comment or question" value={comment}
                       onChange={(e) => setComment(e.target.value)} aria-label="Comment" />
-            <button className="btn sec sm" style={{ marginTop: 8 }} onClick={postComment} disabled={!comment.trim()}>
+            
+            <PhotoPicker value={commentPhotos} onChange={setCommentPhotos} />
+<button className="btn sec sm" style={{ marginTop: 8 }} onClick={postComment} disabled={!comment.trim()}>
+  Post comment
+</button>
+            {/* <button className="btn sec sm" style={{ marginTop: 8 }} onClick={postComment} disabled={!comment.trim()}>
               Post comment
-            </button>
+            </button> */}
           </div>
         </div>
 

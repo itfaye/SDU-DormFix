@@ -25,13 +25,13 @@ public final class Mapper {
     }
 
     public static RequestDto request(MaintenanceRequest r) {
-        Incident i = r.getIncident();
-        return new RequestDto(r.getId(), number(r), r.getTitle(), r.getDescription(),
-                r.getCategory(), r.getPriority(), r.getStatus(), r.getDorm(), r.getRoom(),
-                r.getReporter().getId(), r.getReporter().getFullName(),
-                worker(r.getWorker()), r.getVisitDate(), r.getVisitHour(),
-                i == null ? null : i.getId(), i == null ? null : i.getCode(), r.getRating(),
-                r.getCreatedAt(), r.getUpdatedAt(), r.getCompletedAt());
+    Incident i = r.getIncident();
+    return new RequestDto(r.getId(), number(r), r.getTitle(), r.getDescription(),
+            r.getCategory(), r.getPriority(), r.getStatus(), r.getDorm(), r.getRoom(),
+            r.getReporter().getId(), r.getReporter().getFullName(),
+            worker(r.getWorker()), r.getVisitDate(), r.getVisitHour(),
+            i == null ? null : i.getId(), i == null ? null : i.getCode(), r.getRating(),
+            r.getCreatedAt(), r.getUpdatedAt(), r.getCompletedAt(), r.getPhotoUrls());
     }
 
     public static List<RequestDto> requests(List<MaintenanceRequest> list) {
@@ -39,8 +39,8 @@ public final class Mapper {
     }
 
     public static UpdateDto update(RequestUpdate u) {
-        return new UpdateDto(u.getId(), u.getText(), u.getType(), u.getAuthor().getId(),
-                u.getAuthor().getFullName(), u.getAuthor().getRole(), u.getCreatedAt());
+    return new UpdateDto(u.getId(), u.getText(), u.getType(), u.getAuthor().getId(),
+            u.getAuthor().getFullName(), u.getAuthor().getRole(), u.getCreatedAt(), u.getPhotoUrls());
     }
 
     public static IncidentDto incident(Incident i) {
