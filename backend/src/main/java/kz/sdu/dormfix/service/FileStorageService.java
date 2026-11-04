@@ -16,7 +16,7 @@ import java.util.UUID;
 public class FileStorageService {
 
     private static final Set<String> ALLOWED = Set.of("image/jpeg", "image/png", "image/webp", "image/gif");
-    private static final long MAX_SIZE = 5 * 1024 * 1024; // 5 MB
+    private static final long MAX_SIZE = 10 * 1024 * 1024; // 10 MB
 
     private final Path root;
 
@@ -31,7 +31,7 @@ public class FileStorageService {
 
     public String store(MultipartFile file) {
         if (file.isEmpty()) throw ApiException.badRequest("Empty file");
-        if (file.getSize() > MAX_SIZE) throw ApiException.badRequest("Photo is too large (max 5 MB)");
+        if (file.getSize() > MAX_SIZE) throw ApiException.badRequest("Photo is too large (max 10 MB)");
         String type = file.getContentType();
         if (type == null || !ALLOWED.contains(type)) throw ApiException.badRequest("Only JPEG, PNG, WEBP or GIF photos are allowed");
 

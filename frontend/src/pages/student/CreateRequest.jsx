@@ -106,6 +106,7 @@ export default function CreateRequest() {
             )}
 
           <div style={{ marginTop: 18 }}><ErrorBox error={error} /></div>
+          <p className="cs" style={{ margin: "0 0 14px" }}>By submitting, you allow the maintenance team to contact you to arrange room access.</p>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <button className="btn" disabled={!valid || busy} onClick={submit}>
               <Icon name="check" />
