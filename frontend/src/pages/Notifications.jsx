@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import Icon from "../components/Icon.jsx";
 import { Chips, Empty, ErrorBox, Loading, PageHead } from "../components/ui.jsx";
+import { Pager, usePager } from "../components/Pager.jsx";
 import { useApi } from "../hooks.js";
 import { api } from "../api.js";
 import { fmtTime } from "../constants.js";
@@ -13,11 +14,12 @@ export default function Notifications() {
   const [tab, setTab] = useState("all");
   const [q, setQ] = useState("");
 
-  if (loading) return <Loading />;
   const all = data || [];
   const unread = all.filter((n) => !n.read).length;
   const list = all.filter((n) => (tab === "all" || !n.read)
     && (!q.trim() || `${n.title} ${n.text}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const pager = usePager(list, `${tab}|${q}`);
+  if (loading) return <Loading />;
 
   const open = async (n) => {
     if (!n.read) {
@@ -47,7 +49,7 @@ export default function Notifications() {
                aria-label="Search notifications" />
         {list.length ? (
           <div className="nlist">
-            {list.map((n) => (
+            {pager.items.map((n) => (
               <button key={n.id} className={`nrow ${n.read ? "" : "unread"}`} onClick={() => open(n)}>
                 <span className="ico"><Icon name={n.requestId ? "wrench" : "bell"} /></span>
                 <span>
@@ -64,6 +66,7 @@ export default function Notifications() {
             Updates about your requests will appear here.
           </Empty>
         )}
+        <Pager pager={pager} noun="notifications" />
       </div>
     </>
   );

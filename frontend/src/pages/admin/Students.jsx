@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Empty, ErrorBox, Loading, Modal, PageHead, Stat } from "../../components/ui.jsx";
 import { api } from "../../api.js";
+import { Pager, usePager } from "../../components/Pager.jsx";
 import { useApi } from "../../hooks.js";
 import { useToast } from "../../toast.jsx";
 
@@ -83,7 +84,6 @@ export default function Students() {
   const [status, setStatus] = useState("active");
   const [editing, setEditing] = useState(null);
 
-  if (loading) return <Loading />;
   const all = data || [];
   const activeOnes = all.filter((s) => s.active);
   const query = q.trim().toLowerCase();
@@ -93,6 +93,9 @@ export default function Students() {
     (!query || `${s.fullName} ${s.email} ${s.dorm} ${s.room}`.toLowerCase().includes(query)));
   const dorms = [...new Set(all.map((s) => s.dorm).filter(Boolean))].sort();
   const deactivated = all.length - activeOnes.length;
+
+  const pager = usePager(list, `${q}|${dormFilter}|${status}`);
+  if (loading) return <Loading />;
 
   const saved = (message) => {
     setEditing(null);
@@ -136,7 +139,7 @@ export default function Students() {
               <table className="tbl">
                 <thead><tr><th>STUDENT / EMAIL</th><th>DORM / ROOM / REQUESTS</th><th>ACTIONS</th></tr></thead>
                 <tbody>
-                  {list.map((s) => (
+                  {pager.items.map((s) => (
                     <tr key={s.id} className={s.active ? "" : "off"}>
                       <td>
                         <div className="t1">{s.fullName}{!s.active && <span className="pill off" style={{ marginLeft: 8 }}>Deactivated</span>}</div>
@@ -159,9 +162,8 @@ export default function Students() {
               </table>
             </div>
           ) : <Empty title="No students found">Try another name, room or filter.</Empty>}
-          <p className="cs" style={{ margin: "14px 0 0" }}>
-            Showing {list.length} of {all.length} · Deactivated accounts retain their request history.
-          </p>
+          <Pager pager={pager} noun="students" />
+          <p className="cs" style={{ margin: "14px 0 0" }}>Deactivated accounts retain their request history.</p>
         </div>
       </div>
       {editing && <EditStudent student={editing} dorms={dorms} onClose={() => setEditing(null)} onSaved={saved} />}

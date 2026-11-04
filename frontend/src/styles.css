@@ -332,3 +332,7 @@ select option:disabled{color:var(--ink-3)}
 }
 .dm-who{display:flex;align-items:center;gap:12px;min-width:0}
 .dm-who small{display:block;color:var(--ink-2);font-size:12px}
+
+/* Pagination (NFR-PERF-03: 20 per page) */
+.pager{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap;margin-top:14px;font-size:12px;color:var(--ink-2)}
+.pager-btns{display:flex;align-items:center;gap:10px}
