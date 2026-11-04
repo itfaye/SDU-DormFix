@@ -10,11 +10,12 @@ export default function PhotoPicker({ value, onChange }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const [drag, setDrag] = useState(false);
+
   const pick = () => inputRef.current?.click();
 
-  const onFiles = async (e) => {
-    const files = Array.from(e.target.files || []);
-    e.target.value = "";
+  const handle = async (files) => {
+    files = files.filter((f) => f.type.startsWith("image/"));
     if (!files.length) return;
     if (value.length + files.length > MAX) {
       setError(`Up to ${MAX} photos`);
@@ -32,11 +33,23 @@ export default function PhotoPicker({ value, onChange }) {
     }
   };
 
+  const onFiles = (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    handle(files);
+  };
+
+  const onDrop = (e) => {
+    e.preventDefault();
+    setDrag(false);
+    if (value.length < MAX && !busy) handle(Array.from(e.dataTransfer.files || []));
+  };
+
   const remove = (url) => onChange(value.filter((u) => u !== url));
 
   return (
     <div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: value.length ? 10 : 0 }}>
         {value.map((url) => (
           <div key={url} style={{ position: "relative" }}>
             <img src={fileUrl(url)} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8 }} />
@@ -47,12 +60,22 @@ export default function PhotoPicker({ value, onChange }) {
                     }}>×</button>
           </div>
         ))}
-        {value.length < MAX && (
-          <button type="button" className="btn sec sm" onClick={pick} disabled={busy}>
-            <Icon name="camera" />{busy ? "Uploading…" : "Add photo"}
-          </button>
-        )}
       </div>
+      {value.length < MAX && (
+        <div role="button" tabIndex={0} onClick={busy ? undefined : pick}
+             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } }}
+             onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+             onDragLeave={() => setDrag(false)} onDrop={onDrop}
+             style={{
+               display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "26px 16px",
+               border: `1.5px dashed ${drag ? "var(--ink)" : "var(--line)"}`, borderRadius: 12,
+               background: "var(--field)", cursor: busy ? "default" : "pointer", textAlign: "center",
+             }}>
+          <Icon name="camera" />
+          <b style={{ fontSize: 13 }}>{busy ? "Uploading…" : "Click to upload or drag photos here"}</b>
+          <small style={{ fontSize: 11, opacity: 0.7 }}>JPG, PNG, WEBP or GIF · Up to {MAX} photos · 5 MB each</small>
+        </div>
+      )}
       <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={onFiles} />
       {error && <p className="cs" style={{ color: "#c0392b" }}>{error}</p>}
     </div>

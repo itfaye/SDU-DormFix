@@ -72,9 +72,6 @@ export default function CreateRequest() {
             <i className="hint">A short summary helps us find the right specialist.</i>
           </label>
           <label className="fbox"><span>Description</span>
-          <span className="lbl">Photos (optional)</span>
-            <p className="cs">A photo helps the specialist bring the right tools.</p>
-            <PhotoPicker value={f.photos} onChange={(photos) => set({ photos })} />
             <textarea rows={3} maxLength={2000} placeholder="What happened, when it started, anything you've already tried"
                       value={f.description} onChange={(e) => set({ description: e.target.value })} />
           </label>
@@ -82,6 +79,9 @@ export default function CreateRequest() {
             <label className="fbox"><span>Dorm *</span><input maxLength={10} value={f.dorm} onChange={(e) => set({ dorm: e.target.value })} /></label>
             <label className="fbox"><span>Room *</span><input maxLength={20} value={f.room} onChange={(e) => set({ room: e.target.value })} /></label>
           </div>
+          <span className="lbl">Photos (optional)</span>
+          <p className="cs" style={{ marginTop: 0 }}>A photo helps the specialist bring the right tools.</p>
+          <PhotoPicker value={f.photos} onChange={(photos) => set({ photos })} />
           <span className="lbl">How urgent is it?</span>
           <Segmented options={PRIORITY} value={f.priority} onChange={(priority) => set({ priority })} />
 
