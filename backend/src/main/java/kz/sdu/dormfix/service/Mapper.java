@@ -46,7 +46,10 @@ public final class Mapper {
     public static IncidentDto incident(Incident i) {
         return new IncidentDto(i.getId(), i.getCode(), i.getTitle(), i.getLocation(), i.getDescription(),
                 i.getPriority(), i.getStatus(), worker(i.getWorker()), requests(i.getRequests()),
-                i.getCreatedAt(), i.getUpdatedAt(), i.getResolvedAt());
+                i.getCreatedAt(), i.getUpdatedAt(), i.getResolvedAt(),
+                i.getSameProblemReports().stream().map(r -> new SameProblemDto(r.getStudent().getId(),
+                        r.getStudent().getFullName(), r.getStudent().getDorm(), r.getStudent().getRoom(),
+                        r.getCreatedAt())).toList());
     }
 
     public static ChatMessageDto chat(ChatMessage m) {

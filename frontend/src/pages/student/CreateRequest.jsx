@@ -8,6 +8,7 @@ import { useToast } from "../../toast.jsx";
 import { api } from "../../api.js";
 import { CATEGORIES, PRIORITY, fmtDay, initials, pad, ymd } from "../../constants.js";
 import PhotoPicker from "../../components/PhotoPicker.jsx";
+import KnownProblems from "../../components/KnownProblems.jsx";
 
 export default function CreateRequest() {
   const { user } = useAuth();
@@ -53,6 +54,7 @@ export default function CreateRequest() {
   return (
     <>
       <PageHead title="Create Request" sub="Tell us what needs fixing and pick a time that suits you." />
+      <div className="stack" style={{ marginBottom: 16 }}><KnownProblems /></div>
       <div className="split">
         <div className="card">
           <h3>Issue details</h3>

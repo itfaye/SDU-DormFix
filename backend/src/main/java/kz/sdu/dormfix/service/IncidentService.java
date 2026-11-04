@@ -11,7 +11,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Incidents group several reports that share one cause (e.g. a Wi-Fi outage on a floor).
@@ -88,6 +90,20 @@ public class IncidentService {
             }
         }
         if (status == IncidentStatus.RESOLVED) inc.setResolvedAt(now);
+
+        // Students who only said "same problem" have no request of their own to update, so tell them directly.
+        Set<Long> withRequest = new HashSet<>();
+        inc.getRequests().forEach(r -> withRequest.add(r.getReporter().getId()));
+        for (IncidentReport report : inc.getSameProblemReports()) {
+            User follower = report.getStudent();
+            if (withRequest.contains(follower.getId())) continue;
+            if (status == IncidentStatus.IN_PROGRESS) {
+                notifications.notify(follower, "Repair started", inc.getCode() + ": " + inc.getTitle() + " is being fixed.", null);
+            } else if (status == IncidentStatus.RESOLVED) {
+                notifications.notify(follower, "Problem resolved",
+                        inc.getCode() + ": " + inc.getTitle() + " was resolved. Thank you for your patience.", null);
+            }
+        }
         return Mapper.incident(inc);
     }
 

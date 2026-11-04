@@ -49,6 +49,11 @@ public class Incident {
     @OrderBy("createdAt DESC")
     private List<MaintenanceRequest> requests = new ArrayList<>();
 
+    /** Students who reported "the same problem" without sending a request of their own (US26). */
+    @OneToMany(mappedBy = "incident")
+    @OrderBy("createdAt ASC")
+    private List<IncidentReport> sameProblemReports = new ArrayList<>();
+
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 

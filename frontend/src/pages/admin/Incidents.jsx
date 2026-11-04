@@ -94,7 +94,10 @@ function IncidentCard({ inc, workers, candidates, onChange }) {
   return (
     <div className="card">
       <h3>{inc.code} · {inc.title}</h3>
-      <p className="cs">Created {fmtTime(inc.createdAt)} · {inc.requests.length} linked report{inc.requests.length === 1 ? "" : "s"}</p>
+      <p className="cs">
+        Created {fmtTime(inc.createdAt)} · {inc.requests.length} linked report{inc.requests.length === 1 ? "" : "s"}
+        {inc.sameProblem?.length > 0 && ` · ${inc.sameProblem.length} more student${inc.sameProblem.length === 1 ? "" : "s"} affected`}
+      </p>
       <p style={{ margin: "0 0 10px" }}>
         <span className={`pill ${st.css}`}>{st.label}</span>
         <span className={`pill ${["HIGH", "URGENT"].includes(inc.priority) ? "hi" : "open"}`}>{PRIORITY[inc.priority]}</span>
@@ -131,6 +134,20 @@ function IncidentCard({ inc, workers, candidates, onChange }) {
           </div>
         ))}
       </div>
+      {inc.sameProblem?.length > 0 && (
+        <>
+          <span className="lbl" style={{ marginTop: 14 }}>
+            Also reported "the same problem" ({inc.sameProblem.length}) · no request of their own
+          </span>
+          <div className="linked">
+            {inc.sameProblem.map((s) => (
+              <div key={s.studentId}>
+                <span>{s.studentName}<small>Dorm {s.dorm} / {s.room} · {fmtTime(s.joinedAt)}</small></span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       {candidates.length > 0 && (
         <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
           <select className="search" style={{ margin: 0, flex: 1, minWidth: 200 }} value={pick} onChange={(e) => setPick(e.target.value)}

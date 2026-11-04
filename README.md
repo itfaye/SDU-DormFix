@@ -90,6 +90,7 @@ The integration tests start the app on H2 and check sign-in, access rules, doubl
 - **Book a specialist**: the system picks the worker for the category; the student chooses a day and a free hour. The database guarantees one slot can't be booked twice (unique constraint on worker + date + hour).
 - Follow the request, comment on it, **confirm the repair and rate** it (1–5 stars), or send it back with "Not fixed yet".
 - **Private chat with the dormitory office**: ask a question, optionally linked to one of your requests, and see when it was read. Unread messages show as a badge on "Chat".
+- **"I have this problem too"**: unresolved problems (incidents) of your dormitory are listed on the dashboard and on Create Request. One click links you to the problem instead of sending a duplicate request, and you get its updates.
 - Dashboard, notifications, profile.
 
 ### Maintenance worker
@@ -162,6 +163,7 @@ Tables are created automatically by Hibernate (`ddl-auto: update`).
 | `maintenance_requests` | repair requests; `uk_worker_slot` prevents double booking |
 | `request_updates` | comments and status history |
 | `incidents` | groups of related requests |
+| `incident_reports` | students who said "I have the same problem" about an incident (one row per student and incident) |
 | `chat_messages` | dorm chat |
 | `direct_messages` | private chat between a student and the dormitory office |
 | `notices` | campus notices |
@@ -190,6 +192,8 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 | DELETE | `/api/requests/{id}` | student, admin | Cancel / delete |
 | GET/POST | `/api/requests/{id}/updates` | involved | Comments and history |
 | GET/POST | `/api/incidents` | admin | List / create incidents |
+| GET | `/api/known-problems` | student | Unresolved incidents of the student's dormitory (no names or requests of others) |
+| POST | `/api/known-problems/{id}/same` | student | "I have this problem too": link the student to the incident, no new request; repeating it changes nothing |
 | GET | `/api/incidents/candidates` | admin | Active requests not linked to an incident |
 | PATCH | `/api/incidents/{id}/status` | admin | `IN_PROGRESS` or `RESOLVED` |
 | PUT | `/api/incidents/{id}/worker` | admin | Change the worker |

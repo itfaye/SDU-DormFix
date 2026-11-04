@@ -130,7 +130,18 @@ public final class Dtos {
     public record IncidentDto(Long id, String code, String title, String location, String description,
                               Priority priority, IncidentStatus status, WorkerDto worker,
                               List<RequestDto> requests,
-                              Instant createdAt, Instant updatedAt, Instant resolvedAt) {}
+                              Instant createdAt, Instant updatedAt, Instant resolvedAt,
+                              List<SameProblemDto> sameProblem) {}
+
+    /** For administrators: a student who said "I have the same problem" about an incident. */
+    public record SameProblemDto(Long studentId, String studentName, String dorm, String room, Instant joinedAt) {}
+
+    /**
+     * What a student may see of an incident (US26). Deliberately small: no names, rooms or requests
+     * of other residents, only how many students are affected.
+     */
+    public record KnownProblemDto(Long id, String code, String title, String location, String description,
+                                  IncidentStatus status, long affected, boolean joined) {}
 
     // ---------- chat, notices, notifications ----------
 

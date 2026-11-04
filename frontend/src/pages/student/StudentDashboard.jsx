@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import Icon from "../../components/Icon.jsx";
+import KnownProblems from "../../components/KnownProblems.jsx";
 import { Empty, ErrorBox, Loading, MiniCard, PageHead, RequestTable, Stat } from "../../components/ui.jsx";
 import { useAuth } from "../../auth.jsx";
 import { useApi } from "../../hooks.js";
@@ -41,6 +42,8 @@ export default function StudentDashboard() {
             <button className="btn sec sm" onClick={() => navigate(`/requests/${r.id}`)}>Review & confirm</button>
           </div>
         ))}
+
+        <KnownProblems />
 
         <div className="card">
           <h3>Active requests</h3>

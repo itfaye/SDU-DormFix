@@ -554,4 +554,145 @@ class DormFixApplicationTests {
                         .content(dmBody(Long.parseLong(st[2]), "are you there")))
                 .andExpect(status().isBadRequest());
     }
+
+    // ---------- US26 Report Same Existing Problem ----------
+
+    private String inDorm(String[] student, String dorm) throws Exception {
+        mvc.perform(put("/api/auth/profile").header("Authorization", student[1]).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Us26 Student\",\"dorm\":\"" + dorm + "\",\"room\":\"7\"}"))
+                .andExpect(status().isOk());
+        return student[1];
+    }
+
+    /** An unresolved incident for dormitory A made from one request of {@code owner}; returns the incident id. */
+    private long newIncident(String admin, String ownerToken) throws Exception {
+        long requestId = newRequest(ownerToken);
+        String categories = mvc.perform(get("/api/categories").header("Authorization", ownerToken))
+                .andReturn().getResponse().getContentAsString();
+        long workerId = 0;
+        for (JsonNode c : json.readTree(categories)) {
+            if (c.get("id").asText().equals("HEATING")) workerId = c.get("worker").get("id").asLong();
+        }
+        String body = mvc.perform(post("/api/incidents").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Cold radiators\",\"location\":\"Dorm A · Floor 2 · Heating\","
+                                + "\"description\":\"Heating is off on the 2nd floor\",\"priority\":\"HIGH\","
+                                + "\"workerId\":" + workerId + ",\"requestIds\":[" + requestId + "]}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(body).get("id").asLong();
+    }
+
+    @Test
+    void studentCanLinkThemselvesToAnExistingProblem() throws Exception {
+        String admin = login("admin@sdu.edu.kz");
+        String[] owner = newStudent();
+        long incident = newIncident(admin, owner[1]);
+        String[] other = newStudent();
+
+        // the student sees the problem of their own dormitory
+        mvc.perform(get("/api/known-problems").header("Authorization", other[1]))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id==" + incident + ")].title").value("Cold radiators"))
+                .andExpect(jsonPath("$[?(@.id==" + incident + ")].joined").value(false))
+                .andExpect(jsonPath("$[?(@.id==" + incident + ")].affected").value(1));
+
+        // "I have this problem too": linked, and no request is created
+        mvc.perform(post("/api/known-problems/" + incident + "/same").header("Authorization", other[1]))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.joined").value(true))
+                .andExpect(jsonPath("$.affected").value(2));
+        mvc.perform(get("/api/requests").header("Authorization", other[1]))
+                .andExpect(jsonPath("$.length()").value(0));
+
+        // the administrator sees who else is affected
+        mvc.perform(get("/api/incidents").header("Authorization", admin))
+                .andExpect(jsonPath("$[?(@.id==" + incident + ")].sameProblem[0].studentName").value("Us28 Student"))
+                .andExpect(jsonPath("$[?(@.id==" + incident + ")].sameProblem.length()").value(1));
+    }
+
+    @Test
+    void askingTwiceKeepsOneLinkAndCreatesNoDuplicateRequest() throws Exception {
+        String admin = login("admin@sdu.edu.kz");
+        String[] owner = newStudent();
+        long incident = newIncident(admin, owner[1]);
+        String[] other = newStudent();
+
+        for (int i = 0; i < 3; i++) {
+            mvc.perform(post("/api/known-problems/" + incident + "/same").header("Authorization", other[1]))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.affected").value(2));
+        }
+        // the owner of a linked request is already part of it: nothing is added
+        mvc.perform(post("/api/known-problems/" + incident + "/same").header("Authorization", owner[1]))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.joined").value(true))
+                .andExpect(jsonPath("$.affected").value(2));
+
+        mvc.perform(get("/api/incidents").header("Authorization", admin))
+                .andExpect(jsonPath("$[?(@.id==" + incident + ")].sameProblem.length()").value(1))
+                .andExpect(jsonPath("$[?(@.id==" + incident + ")].requests.length()").value(1));
+        mvc.perform(get("/api/requests").header("Authorization", other[1])).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void otherResidentsAndDormitoriesStayHidden() throws Exception {
+        String admin = login("admin@sdu.edu.kz");
+        String[] owner = newStudent();
+        long incident = newIncident(admin, owner[1]);
+
+        // a student of another dormitory neither sees nor can join it (and cannot tell it exists)
+        String[] far = newStudent();
+        inDorm(far, "B");
+        mvc.perform(get("/api/known-problems").header("Authorization", far[1]))
+                .andExpect(jsonPath("$[?(@.id==" + incident + ")]").isEmpty());
+        mvc.perform(post("/api/known-problems/" + incident + "/same").header("Authorization", far[1]))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/api/known-problems/99999/same").header("Authorization", far[1]))
+                .andExpect(status().isNotFound());
+
+        // what a student gets is only the problem itself: no names, rooms or requests of other residents
+        String near = mvc.perform(get("/api/known-problems").header("Authorization", newStudent()[1]))
+                .andReturn().getResponse().getContentAsString();
+        org.junit.jupiter.api.Assertions.assertFalse(near.contains("Us28 Student"), "a resident's name leaked");
+        org.junit.jupiter.api.Assertions.assertFalse(near.contains("requests"), "request data leaked");
+        org.junit.jupiter.api.Assertions.assertFalse(near.contains("reporter"), "reporter data leaked");
+
+        // the full incident list stays administrator-only
+        mvc.perform(get("/api/incidents").header("Authorization", owner[1])).andExpect(status().isForbidden());
+
+        // only students use this, and only when signed in
+        mvc.perform(get("/api/known-problems")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/known-problems/" + incident + "/same")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/known-problems").header("Authorization", login("timur.abenov@sdu.edu.kz")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/known-problems/" + incident + "/same").header("Authorization", admin))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void studentsWhoReportedTheSameProblemHearAboutTheRepair() throws Exception {
+        String admin = login("admin@sdu.edu.kz");
+        String[] owner = newStudent();
+        long incident = newIncident(admin, owner[1]);
+        String[] other = newStudent();
+        mvc.perform(post("/api/known-problems/" + incident + "/same").header("Authorization", other[1]))
+                .andExpect(status().isOk());
+
+        mvc.perform(patch("/api/incidents/" + incident + "/status").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"IN_PROGRESS\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/notifications").header("Authorization", other[1]))
+                .andExpect(jsonPath("$[0].title").value("Repair started"));
+
+        mvc.perform(patch("/api/incidents/" + incident + "/status").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"RESOLVED\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/notifications").header("Authorization", other[1]))
+                .andExpect(jsonPath("$[0].title").value("Problem resolved"));
+
+        // a resolved problem is no longer offered and cannot be joined
+        mvc.perform(get("/api/known-problems").header("Authorization", newStudent()[1]))
+                .andExpect(jsonPath("$[?(@.id==" + incident + ")]").isEmpty());
+        mvc.perform(post("/api/known-problems/" + incident + "/same").header("Authorization", newStudent()[1]))
+                .andExpect(status().isNotFound());
+    }
 }
