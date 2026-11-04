@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ErrorBox } from "../components/ui.jsx";
+import { ErrorBox, FieldError } from "../components/ui.jsx";
 import { api } from "../api.js";
 
 export default function ResetPassword() {
@@ -9,18 +9,22 @@ export default function ResetPassword() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fields, setFields] = useState({});
   const [done, setDone] = useState(false);
 
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setFields({});
     try {
       await api("/auth/reset-password", { method: "POST", body: { token, newPassword: password } });
       setDone(true);
       setTimeout(() => navigate("/login"), 2000);
     } catch (err) {
-      setError(err.message);
+      const f = err.fields || {};
+      setFields(f);
+      setError(Object.keys(f).length ? "" : err.message);
     } finally {
       setBusy(false);
     }
@@ -49,9 +53,11 @@ export default function ResetPassword() {
           ) : (
             <>
               <ErrorBox error={error} />
-              <label className="fbox"><span>New password</span>
+              <label className={`fbox ${fields.newPassword ? "bad" : ""}`}><span>New password</span>
                 <input type="password" required minLength={8} value={password}
                        onChange={(e) => setPassword(e.target.value)} autoFocus />
+                {!fields.newPassword && <i className="hint">At least 8 characters, not a common password.</i>}
+                <FieldError error={fields.newPassword} />
               </label>
               <button className="btn block" disabled={busy}>{busy ? "Saving…" : "Reset password"}</button>
             </>

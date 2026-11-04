@@ -3,6 +3,15 @@ const BASE = import.meta.env.VITE_API_URL || "";
 const TOKEN_KEY = "dormfix_token";
 
 
+/** An error answer of the API. `fields` maps request fields to messages, so a form can show them next to the input. */
+export class ApiError extends Error {
+  constructor(message, status, fields) {
+    super(message);
+    this.status = status;
+    this.fields = fields || {};
+  }
+}
+
 let token = localStorage.getItem(TOKEN_KEY);
 
 export function setToken(value) {
@@ -37,13 +46,15 @@ export async function api(path, { method = "GET", body } = {}) {
   }
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
+    let fields;
     try {
       const data = await res.json();
       if (data.message) message = data.message;
+      fields = data.fieldErrors;
     } catch {
       /* not JSON */
     }
-    throw new Error(message);
+    throw new ApiError(message, res.status, fields);
   }
   if (res.status === 204) return null;
   const type = res.headers.get("content-type") || "";

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ErrorBox, Loading, PageHead } from "../../components/ui.jsx";
+import { ErrorBox, Loading, PageHead, FieldError } from "../../components/ui.jsx";
 import { useApi } from "../../hooks.js";
 import { api } from "../../api.js";
 import { CATEGORIES, fmtHours, fmtRating, parseDate, weekday } from "../../constants.js";
@@ -73,12 +73,12 @@ export default function Workers() {
                   const p = perf[w.id];
                   return (
                     <tr key={w.id}>
-                      <td><div className="t1">{w.fullName}</div><div className="t2">{w.specialty}</div></td>
-                      <td>{[...w.categories].map((c) => CATEGORIES[c]?.name).join(", ")}</td>
-                      <td>{p?.assigned ?? 0}</td>
-                      <td>{p?.resolved ?? 0}</td>
-                      <td>{fmtHours(p?.avgHours)}</td>
-                      <td>{fmtRating(p?.avgRating)}</td>
+                      <td className="main"><div className="t1">{w.fullName}</div><div className="t2">{w.specialty}</div></td>
+                      <td data-label="Categories">{[...w.categories].map((c) => CATEGORIES[c]?.name).join(", ")}</td>
+                      <td data-label="Assigned">{p?.assigned ?? 0}</td>
+                      <td data-label="Resolved">{p?.resolved ?? 0}</td>
+                      <td data-label="Avg. time">{fmtHours(p?.avgHours)}</td>
+                      <td data-label="Rating">{fmtRating(p?.avgRating)}</td>
                     </tr>
                   );
                 })}
@@ -104,6 +104,7 @@ function AddWorkerForm({ onDone, onCancel }) {
   const [f, setF] = useState({ fullName: "", email: "", specialty: "", categories: [] });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fields, setFields] = useState({});
   const [created, setCreated] = useState(null); // { user, tempPassword }
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
@@ -115,11 +116,14 @@ function AddWorkerForm({ onDone, onCancel }) {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setFields({});
     try {
       const res = await api("/admin/workers", { method: "POST", body: f });
       setCreated(res);
     } catch (err) {
-      setError(err.message);
+      const fe = err.fields || {};
+      setFields(fe);
+      setError(Object.keys(fe).length ? "" : err.message);
     } finally {
       setBusy(false);
     }
@@ -139,9 +143,10 @@ function AddWorkerForm({ onDone, onCancel }) {
   return (
     <form onSubmit={submit}>
       <ErrorBox error={error} />
-      <label className="fbox"><span>Full name</span><input required value={f.fullName} onChange={set("fullName")} /></label>
-      <label className="fbox"><span>Email</span><input type="email" required value={f.email} onChange={set("email")} /></label>
-      <label className="fbox"><span>Specialty</span><input required placeholder="e.g. Plumber" value={f.specialty} onChange={set("specialty")} /></label>
+      <label className={`fbox ${fields.fullName ? "bad" : ""}`}><span>Full name</span><input required value={f.fullName} onChange={set("fullName")} /><FieldError error={fields.fullName} /></label>
+      <label className={`fbox ${fields.email ? "bad" : ""}`}><span>Email</span><input type="email" required value={f.email} onChange={set("email")} /><FieldError error={fields.email} /></label>
+      <label className={`fbox ${fields.specialty ? "bad" : ""}`}><span>Specialty</span><input required placeholder="e.g. Plumber" value={f.specialty} onChange={set("specialty")} /><FieldError error={fields.specialty} /></label>
+      <FieldError error={fields.categories} />
       <span className="lbl">Categories</span>
       <div className="catgrid">
         {Object.entries(CATEGORIES).map(([id, c]) => (

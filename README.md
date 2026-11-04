@@ -275,6 +275,27 @@ Notes:
 - If sending fails (wrong password, blocked port), the backend log shows `Could not send the password reset e-mail`
   with the reason; the user still sees the same neutral answer.
 
+### Team workflow and CI
+
+`.github/workflows/ci.yml` runs on every push to `main` and on every pull request:
+
+| Job | What it does |
+|---|---|
+| Backend tests | `mvn test` on Java 17 (the tests use the in-memory H2 database, nothing else is needed) |
+| Frontend build | `npm ci` and `npm run build` on Node 20 |
+| Docker images build | `docker compose config` and `docker compose build` |
+
+Changes should reach `main` through a pull request (a template with a checklist is in `.github/pull_request_template.md`).
+To make GitHub enforce it, the repository owner turns it on once: **Settings → Branches → Add branch protection rule** for `main`,
+tick *Require a pull request before merging* (with 1 approval) and *Require status checks to pass*, and choose the three jobs above.
+
+### Accessibility and look
+
+- Text contrast meets WCAG 2.1 AA (4.5:1) in both themes; checked on every page for student, worker and administrator.
+- **Theme: Auto / Light / Dark** in the sidebar (top bar on a phone); the choice is remembered in the browser.
+- Tables turn into cards on a phone, so no page scrolls sideways.
+- A form shows each message next to the field it is about; the API names the field in `fieldErrors` of a 400/409 answer.
+
 ### Sign-in security
 
 | Protection | How it works |
@@ -284,6 +305,11 @@ Notes:
 | **E-mail confirmation** | A new student gets a link by e-mail (valid 24 hours) and cannot sign in until it is opened. Registering again with an address nobody confirmed replaces that attempt, so a stranger cannot block someone's own address. With `EMAIL_VERIFICATION=auto` this turns on by itself once SMTP is configured. |
 | **Links** | Reset and confirmation links work once; only the SHA-256 hash of the token is stored in the database. Mail is limited to 3 per address and hour, silently. |
 | **Sessions** | Resetting the password signs out every session opened before it. Deactivating an account does the same. |
+
+**HTTP headers.** The website (nginx) sends a Content-Security-Policy that allows only its own scripts (Google Fonts is the only
+outside source), `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy` and `Permissions-Policy`, and
+`Strict-Transport-Security` once the request reached the proxy over HTTPS (`X-Forwarded-Proto: https`). The backend sends the same
+basics, and answers every uploaded photo with `Content-Security-Policy: default-src 'none'; sandbox`, so nothing inside a file can run.
 
 Behind nginx the visitor's address is taken from `X-Real-IP` (only when the request really comes from the proxy). Do not expose the backend port directly on a public server.
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Empty, ErrorBox, Loading, Modal, PageHead, Stat } from "../../components/ui.jsx";
+import { Empty, ErrorBox, FieldError, Loading, Modal, PageHead, Stat } from "../../components/ui.jsx";
 import { api } from "../../api.js";
 import { Pager, usePager } from "../../components/Pager.jsx";
 import { useApi } from "../../hooks.js";
@@ -11,15 +11,17 @@ function EditStudent({ student, dorms, onClose, onSaved }) {
   const [f, setF] = useState({ dorm: student.dorm || "", room: student.room || "", active: student.active });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fields, setFields] = useState({});
 
   const save = async (e) => {
     e.preventDefault();
     if (!f.dorm.trim() || !f.room.trim()) {
-      setError("Dormitory and room are required.");
+      setFields({ dorm: f.dorm.trim() ? undefined : "Enter the dormitory", room: f.room.trim() ? undefined : "Enter the room" });
       return;
     }
     setBusy(true);
     setError("");
+    setFields({});
     try {
       await api(`/admin/students/${student.id}`, {
         method: "PUT",
@@ -27,7 +29,9 @@ function EditStudent({ student, dorms, onClose, onSaved }) {
       });
       onSaved(f.active === student.active ? "Account saved" : f.active ? "Account reactivated" : "Account deactivated");
     } catch (err) {
-      setError(err.message);
+      const fe = err.fields || {};
+      setFields(fe);
+      setError(Object.keys(fe).length ? "" : err.message);
     } finally {
       setBusy(false);
     }
@@ -38,12 +42,14 @@ function EditStudent({ student, dorms, onClose, onSaved }) {
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <div className="fgrid">
-          <label className="fbox"><span>Dormitory</span>
+          <label className={`fbox ${fields.dorm ? "bad" : ""}`}><span>Dormitory</span>
             <input value={f.dorm} maxLength={10} list="dorm-options" onChange={(e) => setF({ ...f, dorm: e.target.value })} />
             <datalist id="dorm-options">{dorms.map((d) => <option key={d} value={d} />)}</datalist>
+            <FieldError error={fields.dorm} />
           </label>
-          <label className="fbox"><span>Room</span>
+          <label className={`fbox ${fields.room ? "bad" : ""}`}><span>Room</span>
             <input value={f.room} maxLength={20} onChange={(e) => setF({ ...f, room: e.target.value })} />
+            <FieldError error={fields.room} />
           </label>
         </div>
         <label className="fbox"><span>Account status</span>
@@ -141,15 +147,15 @@ export default function Students() {
                 <tbody>
                   {pager.items.map((s) => (
                     <tr key={s.id} className={s.active ? "" : "off"}>
-                      <td>
+                      <td className="main">
                         <div className="t1">{s.fullName}{!s.active && <span className="pill off" style={{ marginLeft: 8 }}>Deactivated</span>}</div>
                         <div className="t2">{s.email}</div>
                       </td>
-                      <td>
+                      <td data-label="Dorm / room">
                         <div>Dorm {s.dorm} · {s.room}</div>
                         <div className="t2">{s.activeRequests} active · {s.totalRequests} total</div>
                       </td>
-                      <td>
+                      <td data-label="Actions">
                         <button className="btn ghost sm" onClick={() => navigate(`/requests?q=${encodeURIComponent(s.fullName)}`)}>
                           View history
                         </button>

@@ -17,15 +17,16 @@ public final class PasswordPolicy {
 
     private PasswordPolicy() {}
 
-    public static void check(String password, String email) {
+    /** @param field the request field holding the password ("password" or "newPassword"), so the form can show the message there */
+    public static void check(String password, String email, String field) {
         if (password == null || password.length() < MIN_LENGTH) {
-            throw ApiException.badRequest("Use at least " + MIN_LENGTH + " characters for the password");
+            throw ApiException.badRequest("Use at least " + MIN_LENGTH + " characters for the password").forField(field);
         }
         String p = password.toLowerCase(Locale.ROOT);
         String local = email == null ? "" : email.toLowerCase(Locale.ROOT).split("@")[0];
         boolean oneChar = p.chars().distinct().count() == 1;
         if (COMMON.contains(p) || oneChar || (!local.isEmpty() && p.equals(local))) {
-            throw ApiException.badRequest("This password is too easy to guess. Choose a less common one");
+            throw ApiException.badRequest("This password is too easy to guess. Choose a less common one").forField(field);
         }
     }
 }

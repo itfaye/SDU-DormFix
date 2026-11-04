@@ -5,6 +5,9 @@ import App from "./App.jsx";
 import { AuthProvider } from "./auth.jsx";
 import { ToastProvider } from "./toast.jsx";
 import "./styles.css";
+import { applyTheme } from "./theme.js";
+
+applyTheme(); // the saved light/dark choice, before the first paint
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

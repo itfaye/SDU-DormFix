@@ -1,24 +1,24 @@
 :root{
-  --page:#F3F5F9; --card:#FFFFFF; --line:#E3E8F0; --line-2:#EEF1F6; --ink:#121B2E; --ink-2:#5A6478; --ink-3:#8A93A6;
+  --page:#F3F5F9; --card:#FFFFFF; --line:#E3E8F0; --line-2:#EEF1F6; --ink:#121B2E; --ink-2:#4A5468; --ink-3:#5F6B80;
   --navy:#112D58; --navy-ink:#FFFFFF; --primary:#173D7A; --primary-ink:#FFFFFF; --primary-soft:#E8EEF8;
-  --ok-bg:#E9F5EE; --ok:#22744A; --warn-bg:#FFF5DD; --warn:#9A6A0A; --err-bg:#FDECEA; --err:#B3261E;
+  --ok-bg:#E9F5EE; --ok:#22744A; --warn-bg:#FFF5DD; --warn:#8A5F08; --err-bg:#FDECEA; --err:#B3261E;
   --s-new:#173D7A; --s-assigned:#5A47B0; --s-progress:#A0690A; --s-completed:#22744A; --s-confirmed:#2F7D73;
-  --field:#FFFFFF;
+  --field:#FFFFFF; --pr-high:#C2410C;
   color-scheme:light; box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --page:#0E1420; --card:#161E2D; --line:#263247; --line-2:#1D2738; --ink:#E8EDF6; --ink-2:#A3AEC2; --ink-3:#7B879D;
+  --page:#0E1420; --card:#161E2D; --line:#263247; --line-2:#1D2738; --ink:#E8EDF6; --ink-2:#A3AEC2; --ink-3:#8793A8;
   --navy:#0A1A36; --primary:#7FA6E6; --primary-ink:#0B1528; --primary-soft:#1E2B44;
   --ok-bg:#16301F; --ok:#7BD3A1; --warn-bg:#33290F; --warn:#F0C66B; --err-bg:#3A1A18; --err:#F2948C;
   --s-new:#8FB3EE; --s-assigned:#B3A6F2; --s-progress:#F0C66B; --s-completed:#7BD3A1; --s-confirmed:#7CCFC4;
-  --field:#0F1724; color-scheme:dark}}
+  --field:#0F1724; --pr-high:#FB923C; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --page:#0E1420; --card:#161E2D; --line:#263247; --line-2:#1D2738; --ink:#E8EDF6; --ink-2:#A3AEC2; --ink-3:#7B879D;
+  --page:#0E1420; --card:#161E2D; --line:#263247; --line-2:#1D2738; --ink:#E8EDF6; --ink-2:#A3AEC2; --ink-3:#8793A8;
   --navy:#0A1A36; --primary:#7FA6E6; --primary-ink:#0B1528; --primary-soft:#1E2B44;
   --ok-bg:#16301F; --ok:#7BD3A1; --warn-bg:#33290F; --warn:#F0C66B; --err-bg:#3A1A18; --err:#F2948C;
   --s-new:#8FB3EE; --s-assigned:#B3A6F2; --s-progress:#F0C66B; --s-completed:#7BD3A1; --s-confirmed:#7CCFC4;
-  --field:#0F1724; color-scheme:dark}
+  --field:#0F1724; --pr-high:#FB923C; color-scheme:dark}
 *,*::before,*::after{box-sizing:inherit}
 html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;min-height:100%;background:var(--page);color:var(--ink);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -143,7 +143,7 @@ main{padding:28px 32px 56px;min-width:0;max-width:1240px}
 .st-new{color:var(--s-new)} .st-assigned{color:var(--s-assigned)} .st-progress{color:var(--s-progress)}
 .st-completed{color:var(--s-completed)} .st-confirmed{color:var(--s-confirmed)}
 .pr{font-size:12px;font-weight:500;white-space:nowrap}
-.pr-low{color:var(--ink-2)} .pr-medium{color:var(--warn)} .pr-high{color:#C2410C} .pr-urgent{color:var(--err)}
+.pr-low{color:var(--ink-2)} .pr-medium{color:var(--warn)} .pr-high{color:var(--pr-high)} .pr-urgent{color:var(--err)}
 .mini{border:1px solid var(--line);border-radius:10px;padding:12px 14px;text-align:left;background:var(--card);width:100%}
 .mini .n{font-size:11px;color:var(--ink-2)}
 .mini b{display:block;font-size:14px;margin:4px 0 2px}
@@ -336,3 +336,21 @@ select option:disabled{color:var(--ink-3)}
 /* Pagination (NFR-PERF-03: 20 per page) */
 .pager{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap;margin-top:14px;font-size:12px;color:var(--ink-2)}
 .pager-btns{display:flex;align-items:center;gap:10px}
+
+/* Messages at a single field (NFR-UX-03) */
+.fbox.bad{border-color:var(--err)}
+.ferr{display:block;color:var(--err);font-size:12px;margin-top:4px}
+
+/* Tables become cards on a phone: no sideways scrolling, every value keeps its label */
+@media (max-width:640px){
+  .tbl,.tbl tbody,.tbl tr,.tbl td{display:block;width:100%}
+  .tbl thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .tbl tr{position:relative;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:10px;padding:6px 0}
+  .tbl tr:last-child td{border-bottom:0}
+  .tbl td{border:0;padding:5px 14px;display:block;text-align:left}
+  .tbl td[data-label]::before{content:attr(data-label);display:block;color:var(--ink-2);font-size:11px;font-weight:500;margin-bottom:1px}
+  .tbl td.main{padding-top:10px;padding-right:44px}
+  .tbl td.cb{position:absolute;top:10px;right:12px;width:auto;padding:0}
+  .tbl tr.click:hover td{background:transparent}
+  .tbl td .t2{margin-top:0}
+}

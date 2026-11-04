@@ -29,16 +29,18 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, Object>> handleApi(ApiException e) {
-        return body(e.getStatus(), e.getMessage());
+        return body(e.getStatus(), e.getMessage(), e.getField() == null ? Map.of() : Map.of(e.getField(), e.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException e) {
-        String message = e.getBindingResult().getFieldErrors().stream()
-                .findFirst()
-                .map(f -> f.getField() + ": " + f.getDefaultMessage())
+        // One message per field, so a form can show each next to its own input; "message" keeps the first for other clients.
+        Map<String, String> fields = new java.util.LinkedHashMap<>();
+        e.getBindingResult().getFieldErrors().forEach(f -> fields.putIfAbsent(f.getField(), f.getDefaultMessage()));
+        String message = fields.entrySet().stream().findFirst()
+                .map(f -> f.getKey() + ": " + f.getValue())
                 .orElse("Invalid request");
-        return body(HttpStatus.BAD_REQUEST, message);
+        return body(HttpStatus.BAD_REQUEST, message, fields);
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
@@ -96,9 +98,15 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<Map<String, Object>> body(HttpStatus status, String message) {
-        return ResponseEntity.status(status).body(Map.of(
-                "status", status.value(),
-                "message", message,
-                "timestamp", Instant.now().toString()));
+        return body(status, message, Map.of());
+    }
+
+    private ResponseEntity<Map<String, Object>> body(HttpStatus status, String message, Map<String, String> fieldErrors) {
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("status", status.value());
+        out.put("message", message);
+        if (!fieldErrors.isEmpty()) out.put("fieldErrors", fieldErrors);
+        out.put("timestamp", Instant.now().toString());
+        return ResponseEntity.status(status).body(out);
     }
 }

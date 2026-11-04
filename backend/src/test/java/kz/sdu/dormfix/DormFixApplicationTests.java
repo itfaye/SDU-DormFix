@@ -843,4 +843,61 @@ class DormFixApplicationTests {
                         .content("{\"token\":\"plain-text-token-in-the-database\",\"newPassword\":\"Brand-new-pass-1\"}"))
                 .andExpect(status().isBadRequest());
     }
+
+    // ---------- errors that name the field, and security headers ----------
+
+    @Test
+    void validationErrorsNameTheFieldSoTheFormCanShowThemNextToIt() throws Exception {
+        String student = login("maya.chen@sdu.edu.kz");
+        mvc.perform(post("/api/requests").header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"  \",\"category\":\"OTHER\",\"priority\":\"LOW\",\"dorm\":\"A\",\"room\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.title").exists())
+                .andExpect(jsonPath("$.fieldErrors.room").exists())
+                .andExpect(jsonPath("$.fieldErrors.dorm").doesNotExist());
+    }
+
+    @Test
+    void passwordAndEmailProblemsAtRegistrationPointAtTheirFields() throws Exception {
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"A\",\"email\":\"field" + System.nanoTime() + "@sdu.edu.kz\","
+                                + "\"password\":\"password123\",\"dorm\":\"A\",\"room\":\"1\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.password").value(org.hamcrest.Matchers.containsString("too easy")));
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"A\",\"email\":\"maya.chen@sdu.edu.kz\","
+                                + "\"password\":\"Strong-pass-9\",\"dorm\":\"A\",\"room\":\"1\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.fieldErrors.email").exists());
+        // an error that is not about one field has no fieldErrors
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"maya.chen@sdu.edu.kz\",\"password\":\"wrong-pass-1\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.fieldErrors").doesNotExist());
+    }
+
+    @Test
+    void responsesCarryBasicSecurityHeaders() throws Exception {
+        mvc.perform(get("/api/categories").header("Authorization", login("maya.chen@sdu.edu.kz")))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
+                .andExpect(header().string("Permissions-Policy", org.hamcrest.Matchers.containsString("camera=()")));
+        // HSTS only makes sense (and is only sent) over HTTPS
+        mvc.perform(get("/api/categories").secure(true).header("Authorization", login("maya.chen@sdu.edu.kz")))
+                .andExpect(header().string("Strict-Transport-Security", org.hamcrest.Matchers.containsString("max-age=31536000")));
+        mvc.perform(get("/api/categories").header("Authorization", login("maya.chen@sdu.edu.kz")))
+                .andExpect(header().doesNotExist("Strict-Transport-Security"));
+    }
+
+    @Test
+    void uploadedFilesAreSentSandboxedSoNothingInThemCanRun() throws Exception {
+        String url = json.readTree(mvc.perform(multipart("/api/uploads")
+                        .file(new MockMultipartFile("files", "a.png", "image/png", PNG))
+                        .header("Authorization", login("maya.chen@sdu.edu.kz")))
+                .andReturn().getResponse().getContentAsString()).get(0).asText();
+        mvc.perform(get(url))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Security-Policy", "default-src 'none'; sandbox"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+    }
 }

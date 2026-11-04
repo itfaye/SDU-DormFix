@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Icon from "../components/Icon.jsx";
-import { ErrorBox } from "../components/ui.jsx";
+import { ErrorBox, FieldError } from "../components/ui.jsx";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import campus from "../assets/campus.jpg";
@@ -24,6 +24,7 @@ export default function Login() {
   const [sdu, setSdu] = useState({ sduId: "", password: "", code: "" });
   const [pendingId, setPendingId] = useState(null);
   const [error, setError] = useState("");
+  const [fields, setFields] = useState({}); // messages next to single inputs (registration)
   const [busy, setBusy] = useState(false);
   const [needsConfirm, setNeedsConfirm] = useState(false); // the account exists but its e-mail is not confirmed
   const [resent, setResent] = useState(false);
@@ -35,6 +36,7 @@ export default function Login() {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setFields({});
     try {
       if (mode === "login") {
         await login(form.email, form.password);
@@ -63,7 +65,9 @@ export default function Login() {
         setMode("forgot-sent");
       }
     } catch (err) {
-      setError(err.message);
+      const f = err.fields || {};
+      setFields(f);
+      setError(Object.keys(f).length ? "" : err.message); // a message at a field replaces the box at the top
       setNeedsConfirm(mode === "login" && err.message.startsWith("Please confirm your e-mail"));
     } finally {
       setBusy(false);
@@ -215,8 +219,9 @@ export default function Login() {
               )}
 
               {mode === "register" && (
-                <label className="fbox"><span>Full name</span>
+                <label className={`fbox ${fields.fullName ? "bad" : ""}`}><span>Full name</span>
                   <input required value={form.fullName} onChange={set("fullName")} autoComplete="name" />
+                  <FieldError error={fields.fullName} />
                 </label>
               )}
 
@@ -237,14 +242,17 @@ export default function Login() {
                 </>
               ) : (
                 <>
-                  <label className="fbox"><span>University email</span>
+                  <label className={`fbox ${fields.email ? "bad" : ""}`}><span>University email</span>
                     <input type="email" required value={form.email} onChange={set("email")}
                            placeholder={DEMO[role]} autoComplete="username" />
+                    <FieldError error={fields.email} />
                   </label>
-                  <label className="fbox"><span>Password</span>
+                  <label className={`fbox ${fields.password ? "bad" : ""}`}><span>Password</span>
                     <input type="password" required minLength={mode === "register" ? 8 : undefined}
                            value={form.password} onChange={set("password")}
                            autoComplete={mode === "login" ? "current-password" : "new-password"} />
+                    {mode === "register" && !fields.password && <i className="hint">At least 8 characters, not a common password.</i>}
+                    <FieldError error={fields.password} />
                   </label>
                 </>
               )}
@@ -259,8 +267,8 @@ export default function Login() {
 
               {mode === "register" && (
                 <div className="fgrid">
-                  <label className="fbox"><span>Dorm</span><input required value={form.dorm} onChange={set("dorm")} placeholder="A" /></label>
-                  <label className="fbox"><span>Room</span><input required value={form.room} onChange={set("room")} placeholder="214" /></label>
+                  <label className={`fbox ${fields.dorm ? "bad" : ""}`}><span>Dorm</span><input required value={form.dorm} onChange={set("dorm")} placeholder="A" /><FieldError error={fields.dorm} /></label>
+                  <label className={`fbox ${fields.room ? "bad" : ""}`}><span>Room</span><input required value={form.room} onChange={set("room")} placeholder="214" /><FieldError error={fields.room} /></label>
                 </div>
               )}
 

@@ -63,6 +63,9 @@ export const Loading = () => <div className="loading">Loading…</div>;
 
 export const ErrorBox = ({ error }) => (error ? <div className="error-box">{error}</div> : null);
 
+/** A message about one field, shown right under its input (put it inside the field's label). */
+export const FieldError = ({ error }) => (error ? <small className="ferr" role="alert">{error}</small> : null);
+
 export const Empty = ({ title, children, action }) => (
   <div className="empty">
     <b>{title}</b>
@@ -118,12 +121,12 @@ export function RequestTable({ requests, showReporter, selectable, selected, onT
                 onClick={() => navigate(`/requests/${r.id}`)}
                 onKeyDown={(e) => e.key === "Enter" && navigate(`/requests/${r.id}`)}>
               {selectable && (
-                <td onClick={(e) => e.stopPropagation()}>
+                <td className="cb" onClick={(e) => e.stopPropagation()}>
                   <input type="checkbox" checked={selected.has(r.id)} onChange={() => onToggle(r.id)}
                          aria-label={`Select ${r.title}`} />
                 </td>
               )}
-              <td>
+              <td className="main">
                 <div className="t1">
                   {r.title} {r.incidentCode && <span className="pill open">{r.incidentCode}</span>}
                 </div>
@@ -131,12 +134,12 @@ export function RequestTable({ requests, showReporter, selectable, selected, onT
                   {r.number} · {CATEGORIES[r.category]?.name}{showReporter && ` · ${r.reporterName}`}
                 </div>
               </td>
-              <td>
+              <td data-label="Location">
                 <div>Dorm {r.dorm} · Room {r.room}</div>
                 <div className="t2">{r.worker ? r.worker.fullName : "Not assigned"}</div>
               </td>
-              <td><StatusLabel status={r.status} /></td>
-              <td>
+              <td data-label="Status"><StatusLabel status={r.status} /></td>
+              <td data-label="Priority / visit">
                 <PriorityLabel priority={r.priority} />
                 <div className="t2">{fmtVisit(r)}</div>
               </td>

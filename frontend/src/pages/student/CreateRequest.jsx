@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Icon from "../../components/Icon.jsx";
-import { ErrorBox, Loading, PageHead, Segmented, SlotPicker } from "../../components/ui.jsx";
+import { ErrorBox, FieldError, Loading, PageHead, Segmented, SlotPicker } from "../../components/ui.jsx";
 import { useAuth } from "../../auth.jsx";
 import { useApi } from "../../hooks.js";
 import { useToast } from "../../toast.jsx";
@@ -22,6 +22,7 @@ export default function CreateRequest() {
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fields, setFields] = useState({});
 
   if (categories.loading) return <Loading />;
   const set = (patch) => setF((prev) => ({ ...prev, ...patch }));
@@ -32,6 +33,7 @@ export default function CreateRequest() {
   const submit = async () => {
     setBusy(true);
     setError("");
+    setFields({});
     try {
       const created = await api("/requests", {
         method: "POST",
@@ -44,7 +46,9 @@ export default function CreateRequest() {
       toast(booking ? `Booked: ${fmtDay(f.date)}, ${pad(f.hour)}:00` : "Request submitted");
       navigate(`/requests/${created.id}`);
     } catch (e) {
-      setError(e.message);
+      const f = e.fields || {};
+      setFields(f);
+      setError(Object.keys(f).length ? "" : e.message);
       if (booking) set({ hour: null }); // the slot may have just been taken
     } finally {
       setBusy(false);
@@ -68,18 +72,19 @@ export default function CreateRequest() {
               </button>
             ))}
           </div>
-          <label className="fbox"><span>Request title *</span>
+          <label className={`fbox ${fields.title ? "bad" : ""}`}><span>Request title *</span>
             <input maxLength={120} placeholder="e.g. Radiator making a loud noise" value={f.title}
                    onChange={(e) => set({ title: e.target.value })} />
             <i className="hint">A short summary helps us find the right specialist.</i>
+            <FieldError error={fields.title} />
           </label>
-          <label className="fbox"><span>Description</span>
+          <label className={`fbox ${fields.description ? "bad" : ""}`}><span>Description</span>
             <textarea rows={3} maxLength={2000} placeholder="What happened, when it started, anything you've already tried"
                       value={f.description} onChange={(e) => set({ description: e.target.value })} />
           </label>
           <div className="fgrid">
-            <label className="fbox"><span>Dorm *</span><input maxLength={10} value={f.dorm} onChange={(e) => set({ dorm: e.target.value })} /></label>
-            <label className="fbox"><span>Room *</span><input maxLength={20} value={f.room} onChange={(e) => set({ room: e.target.value })} /></label>
+            <label className={`fbox ${fields.dorm ? "bad" : ""}`}><span>Dorm *</span><input maxLength={10} value={f.dorm} onChange={(e) => set({ dorm: e.target.value })} /><FieldError error={fields.dorm} /></label>
+            <label className={`fbox ${fields.room ? "bad" : ""}`}><span>Room *</span><input maxLength={20} value={f.room} onChange={(e) => set({ room: e.target.value })} /><FieldError error={fields.room} /></label>
           </div>
           <span className="lbl">Photos (optional)</span>
           <p className="cs" style={{ marginTop: 0 }}>A photo helps the specialist bring the right tools.</p>

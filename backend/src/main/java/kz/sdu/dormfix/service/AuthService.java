@@ -76,7 +76,7 @@ public class AuthService {
     /** Self-registration is for students only; workers and admins are created by the dormitory office. */
     public RegisterResponse register(RegisterRequest req, String address) {
         String email = req.email().trim().toLowerCase();
-        PasswordPolicy.check(req.password(), email);
+        PasswordPolicy.check(req.password(), email, "password");
         boolean confirm = mailer.verificationRequired();
 
         User u = users.findByEmailIgnoreCase(email).orElse(null);
@@ -85,7 +85,7 @@ public class AuthService {
             // it replaces that attempt (otherwise a stranger could block someone's own address). A confirmed
             // account, or one of the dormitory office, is never touched.
             if (u.isEmailVerified() || u.getRole() != Role.STUDENT) {
-                throw ApiException.conflict("An account with this email already exists");
+                throw ApiException.conflict("An account with this email already exists").forField("email");
             }
             verificationTokens.deleteByUserId(u.getId());
         } else {
@@ -200,7 +200,7 @@ public class AuthService {
         kz.sdu.dormfix.domain.PasswordResetToken t = resetTokens.findByToken(TokenHasher.sha256(token))
                 .filter(x -> !x.isUsed() && x.getExpiresAt().isAfter(Instant.now()))
                 .orElseThrow(() -> ApiException.badRequest("This reset link is invalid or has expired"));
-        PasswordPolicy.check(newPassword, t.getUser().getEmail());
+        PasswordPolicy.check(newPassword, t.getUser().getEmail(), "newPassword");
         t.getUser().setPasswordHash(encoder.encode(newPassword));
         // Sessions opened before the reset (maybe by whoever knew the old password) stop working.
         t.getUser().setTokenVersion(t.getUser().getTokenVersion() + 1);

@@ -69,8 +69,9 @@ export default function Statistics() {
                 <tbody>
                   {s.workers.map((w) => (
                     <tr key={w.id}>
-                      <td><div className="t1">{w.name}</div><div className="t2">{w.specialty}</div></td>
-                      <td>{w.assigned}</td><td>{w.resolved}</td><td>{fmtHours(w.avgHours)}</td><td>{fmtRating(w.avgRating)}</td>
+                      <td className="main"><div className="t1">{w.name}</div><div className="t2">{w.specialty}</div></td>
+                      <td data-label="Assigned">{w.assigned}</td><td data-label="Resolved">{w.resolved}</td>
+                      <td data-label="Avg. time">{fmtHours(w.avgHours)}</td><td data-label="Rating">{fmtRating(w.avgRating)}</td>
                     </tr>
                   ))}
                 </tbody>

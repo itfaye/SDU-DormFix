@@ -3,6 +3,7 @@ import Icon from "./Icon.jsx";
 import { useAuth } from "../auth.jsx";
 import { useApi } from "../hooks.js";
 import { ROLE } from "../constants.js";
+import ThemeToggle from "./ThemeToggle.jsx";
 
 const NAV = {
   STUDENT: [
@@ -66,13 +67,17 @@ export default function Layout() {
           <b>{user.fullName}</b>
           {user.role === "STUDENT" && <>Dorm {user.dorm} · Room {user.room}<br /></>}
           {user.role === "WORKER" && <>{user.specialty}<br /></>}
+          <ThemeToggle className="linkbtn" /><br />
           <button onClick={signOut}>Sign out</button>
         </div>
       </aside>
       <header className="mtop">
         <div className="bar">
           <div className="logo"><Icon name="wrench" />SDU DormFix</div>
-          <button className="btn sec sm" onClick={signOut}>Sign out</button>
+          <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <ThemeToggle className="linkbtn" />
+            <button className="btn sec sm" onClick={signOut}>Sign out</button>
+          </span>
         </div>
         <nav aria-label="Main">{links}</nav>
       </header>
