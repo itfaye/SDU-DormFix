@@ -31,9 +31,11 @@ const PATHS = {
   camera: <><path d="M4 7h3l2-2h6l2 2h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" /><circle cx="12" cy="13" r="3.5" /></>,
 };
 
-export default function Icon({ name }) {
+/** `size` (px) overrides the default 16px, e.g. for large illustrative icons. */
+export default function Icon({ name, size }) {
   return (
-    <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className="i" viewBox="0 0 24 24" aria-hidden="true"
+         style={size ? { width: size, height: size } : undefined}>
       {PATHS[name] || null}
     </svg>
   );

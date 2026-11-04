@@ -67,11 +67,11 @@ export default function PhotoPicker({ value, onChange }) {
              onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
              onDragLeave={() => setDrag(false)} onDrop={onDrop}
              style={{
-               display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "26px 16px",
+               display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "30px 16px",
                border: `1.5px dashed ${drag ? "var(--primary)" : "var(--line)"}`, borderRadius: 12,
                background: drag ? "var(--primary-soft)" : "var(--line-2)", color: "var(--primary)", cursor: busy ? "default" : "pointer", textAlign: "center",
              }}>
-          <Icon name="upload" />
+          <Icon name="upload" size={32} />
           <b style={{ fontSize: 13, fontWeight: 500 }}>{busy ? "Uploading…" : "Click to upload or drag photos here"}</b>
           <small style={{ fontSize: 11, color: "var(--ink-3)" }}>JPG or PNG · Up to {MAX} photos · 10 MB each</small>
         </div>
