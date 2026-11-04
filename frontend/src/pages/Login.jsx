@@ -225,7 +225,7 @@ export default function Login() {
                 <Icon name="arrow" />{busy ? "Please wait…" : mode === "login" ? "Sign in" : mode === "register" ? "Create account" : "Continue"}
               </button>
 
-              {mode === "login" && (
+              {mode === "login" && role === "STUDENT" && (
                 <p className="authswitch">
                   <button type="button" className="linkbtn" onClick={() => { setMode("sdu"); setError(""); }}>
                     Sign in with SDU ID
@@ -240,7 +240,7 @@ export default function Login() {
                 </p>
               )}
 
-              {mode === "login" && (
+              {mode === "login" && role === "STUDENT" && (
                 <p className="authswitch">
                   New student?{" "}
                   <button type="button" className="linkbtn" onClick={() => { setMode("register"); setError(""); }}>

@@ -90,6 +90,10 @@ public class AuthService {
     private SduAuthResponse issueSduToken(SduProfile profile) {
         User u = users.findBySduId(profile.sduId()).orElseGet(User::new);
         boolean isNew = u.getId() == null;
+        // Workers and administrators are accounts of the dormitory office, not SDU students.
+        if (!isNew && u.getRole() != Role.STUDENT) {
+            throw ApiException.forbidden("Workers and administrators sign in with their e-mail and password");
+        }
 
         u.setFullName((profile.firstName() + " " + profile.lastName()).trim());
         u.setSduId(profile.sduId());

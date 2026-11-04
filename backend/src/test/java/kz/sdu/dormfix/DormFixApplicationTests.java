@@ -24,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DormFixApplicationTests {
 
     @Autowired MockMvc mvc;
+    @org.springframework.boot.test.mock.mockito.MockBean kz.sdu.dormfix.auth.AuthProvider sduPortal;
     @Autowired kz.sdu.dormfix.repository.UserRepository users;
     @Autowired kz.sdu.dormfix.repository.PasswordResetTokenRepository resetTokens;
     @Autowired ObjectMapper json;
@@ -225,5 +226,39 @@ class DormFixApplicationTests {
                         .content("{\"email\":\"lina.park@sdu.edu.kz\"}"))
                 .andExpect(status().isOk());
         org.junit.jupiter.api.Assertions.assertEquals(before + 1, resetTokens.count());
+    }
+
+    @Test
+    void studentsCanSignInThroughSduPortal() throws Exception {
+        org.mockito.Mockito.when(sduPortal.login("250118111", "pw")).thenReturn(
+                new kz.sdu.dormfix.auth.LoginOutcome.Success(
+                        new kz.sdu.dormfix.auth.SduProfile("250118111", "Aruzhan", "Kim", "Student")));
+        mvc.perform(post("/api/auth/sdu-login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sduId\":\"250118111\",\"password\":\"pw\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCESS"))
+                .andExpect(jsonPath("$.user.role").value("STUDENT"));
+    }
+
+    @Test
+    void workersAndAdminsCannotSignInThroughSduPortal() throws Exception {
+        for (kz.sdu.dormfix.domain.Role role : new kz.sdu.dormfix.domain.Role[]{
+                kz.sdu.dormfix.domain.Role.WORKER, kz.sdu.dormfix.domain.Role.ADMIN}) {
+            String sduId = "9" + role.ordinal() + System.nanoTime() % 100000;
+            kz.sdu.dormfix.domain.User u = new kz.sdu.dormfix.domain.User();
+            u.setFullName("Office " + role);
+            u.setSduId(sduId);
+            u.setEmail(sduId + "@sdu.edu.kz");
+            u.setPasswordHash("not-a-real-hash");
+            u.setRole(role);
+            users.save(u);
+
+            org.mockito.Mockito.when(sduPortal.login(sduId, "pw")).thenReturn(
+                    new kz.sdu.dormfix.auth.LoginOutcome.Success(
+                            new kz.sdu.dormfix.auth.SduProfile(sduId, "Office", "Staff", "Staff")));
+            mvc.perform(post("/api/auth/sdu-login").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"sduId\":\"" + sduId + "\",\"password\":\"pw\"}"))
+                    .andExpect(status().isForbidden());
+        }
     }
 }
