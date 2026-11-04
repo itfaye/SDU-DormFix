@@ -207,7 +207,7 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 | `DB_URL` | `jdbc:postgresql://localhost:5432/dormfix` | Database URL |
 | `DB_USER` / `DB_PASSWORD` | `dormfix` / `dormfix` | Database credentials |
 | `JWT_SECRET` | dev value | **Change in production**, 32+ characters |
-| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Allowed frontend origins |
+| `CORS_ORIGINS` | `http://localhost:*,http://127.0.0.1:*` | Allowed frontend origins (`*` matches any port) |
 | `SEED_DEMO_DATA` | `true` | Create demo accounts on an empty database |
 | `VITE_API_URL` (frontend) | empty | Backend URL if it's on another host |
 

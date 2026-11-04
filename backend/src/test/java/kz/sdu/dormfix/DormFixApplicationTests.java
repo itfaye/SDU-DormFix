@@ -92,4 +92,43 @@ class DormFixApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CONFIRMED\"}"))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void missingPhotoIsNotFoundNotServerError() throws Exception {
+        mvc.perform(get("/uploads/does-not-exist.jpg")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void unknownApiPathIsNotFound() throws Exception {
+        mvc.perform(get("/api/does-not-exist").header("Authorization", login("maya.chen@sdu.edu.kz")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void wrongHttpMethodIsMethodNotAllowed() throws Exception {
+        mvc.perform(get("/api/auth/login")).andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
+    void missingRequiredQueryParameterIsBadRequest() throws Exception {
+        mvc.perform(get("/api/workers/2/slots").header("Authorization", login("maya.chen@sdu.edu.kz")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void viteOnAnyLocalPortMayCallTheApi() throws Exception {
+        mvc.perform(options("/api/auth/login")
+                        .header("Origin", "http://localhost:5174")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5174"));
+    }
+
+    @Test
+    void foreignOriginIsRejected() throws Exception {
+        mvc.perform(options("/api/auth/login")
+                        .header("Origin", "http://evil.example")
+                        .header("Access-Control-Request-Method", "POST"))
+                .andExpect(status().isForbidden());
+    }
 }

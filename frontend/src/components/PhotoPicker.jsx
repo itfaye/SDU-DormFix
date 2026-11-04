@@ -3,6 +3,7 @@ import Icon from "./Icon.jsx";
 import { fileUrl, uploadFiles } from "../api.js";
 
 const MAX = 5;
+const MAX_MB = 10;
 
 /** Pick, upload, preview and remove up to 5 photos. `value` is an array of already-uploaded URLs. */
 export default function PhotoPicker({ value, onChange }) {
@@ -17,6 +18,10 @@ export default function PhotoPicker({ value, onChange }) {
   const handle = async (files) => {
     files = files.filter((f) => f.type.startsWith("image/"));
     if (!files.length) return;
+    if (files.some((f) => f.size > MAX_MB * 1024 * 1024)) {
+      setError(`Each photo must be under ${MAX_MB} MB`);
+      return;
+    }
     if (value.length + files.length > MAX) {
       setError(`Up to ${MAX} photos`);
       return;
