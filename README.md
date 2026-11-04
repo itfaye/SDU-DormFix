@@ -209,13 +209,36 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 | `JWT_SECRET` | dev value | **Change in production**, 32+ characters |
 | `CORS_ORIGINS` | `http://localhost:*,http://127.0.0.1:*` | Allowed frontend origins (`*` matches any port) |
 | `SEED_DEMO_DATA` | `true` | Create demo accounts on an empty database |
+| `FRONTEND_URL` | `http://localhost:5173` | Address of the website, used in links inside e-mails |
+| `SPRING_MAIL_HOST` | empty | SMTP server. **Setting it turns password-reset e-mails on** |
+| `SPRING_MAIL_PORT` | `25` | SMTP port (usually `587`) |
+| `SPRING_MAIL_USERNAME` / `SPRING_MAIL_PASSWORD` | empty | SMTP login |
+| `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH` / `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE` | empty | Set both to `true` for most providers (Gmail, Office 365) |
+| `MAIL_FROM` | `no-reply@dormfix.local` | Sender address of the e-mails |
+
+### Password reset e-mails
+
+"Forgot password?" creates a one-time link that is valid for 30 minutes and sends it by e-mail.
+E-mail only works once an SMTP server is configured. Without `SPRING_MAIL_HOST` nothing can be sent,
+so for local development the link is printed to the backend log instead:
+`E-mail is not configured. Password reset link for ...`.
+
+Example for Gmail (use an app password, not your normal one):
+
+```bash
+SPRING_MAIL_HOST=smtp.gmail.com SPRING_MAIL_PORT=587 \
+SPRING_MAIL_USERNAME=you@gmail.com SPRING_MAIL_PASSWORD=app-password \
+SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true \
+MAIL_FROM=you@gmail.com mvn spring-boot:run
+```
+
+With Docker Compose put the same variables into the `backend` service `environment:` block.
 | `VITE_API_URL` (frontend) | empty | Backend URL if it's on another host |
 
 ## Ideas for the next iterations
 
-- Photo attachments on requests.
 - WebSocket (STOMP) for instant chat and notifications instead of polling.
-- Email or Telegram notifications.
+- E-mail or Telegram copies of the in-app notifications (password reset e-mails already work).
 - Flyway migrations instead of `ddl-auto`.
 - Admin screens to add workers and edit their categories.
 

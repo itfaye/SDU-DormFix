@@ -22,7 +22,7 @@ public final class Dtos {
 
     public record RegisterRequest(
             @NotBlank @Size(max = 100) String fullName,
-            @NotBlank @Email @Pattern(regexp = ".+@sdu\\.edu\\.kz$", message = "use your @sdu.edu.kz email") String email,
+            @NotBlank @Email @Pattern(regexp = "(?i).+@sdu\\.edu\\.kz$", message = "use your @sdu.edu.kz email") String email,
             @NotBlank @Size(min = 6, max = 100) String password,
             @NotBlank @Size(max = 10) String dorm,
             @NotBlank @Size(max = 20) String room) {}

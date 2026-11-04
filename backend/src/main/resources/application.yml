@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: dormfix
+  # Always answer validation errors in English, whatever language the server's OS uses
+  web:
+    locale: en
+    locale-resolver: fixed
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/dormfix}
     username: ${DB_USER:dormfix}
@@ -28,5 +32,8 @@ app:
     expiration-hours: 24
   cors-origins: ${CORS_ORIGINS:http://localhost:*,http://127.0.0.1:*}
   zone: Asia/Almaty
+  # Used for links inside e-mails (password reset)
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  mail-from: ${MAIL_FROM:no-reply@dormfix.local}
   seed-demo-data: ${SEED_DEMO_DATA:true}
   uploads-dir: ${UPLOADS_DIR:uploads}

@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -130,5 +131,74 @@ class DormFixApplicationTests {
                         .header("Origin", "http://evil.example")
                         .header("Access-Control-Request-Method", "POST"))
                 .andExpect(status().isForbidden());
+    }
+
+    // ---------- uploads ----------
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
+
+    @Test
+    void realImageIsAccepted() throws Exception {
+        mvc.perform(multipart("/api/uploads")
+                        .file(new MockMultipartFile("files", "a.png", "image/png", PNG))
+                        .header("Authorization", login("maya.chen@sdu.edu.kz")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0]").value(org.hamcrest.Matchers.matchesPattern("^/uploads/[0-9a-f-]{36}\\.png$")));
+    }
+
+    @Test
+    void htmlDisguisedAsImageIsRejected() throws Exception {
+        mvc.perform(multipart("/api/uploads")
+                        .file(new MockMultipartFile("files", "a.png", "image/png", "<script>alert(1)</script>".getBytes()))
+                        .header("Authorization", login("maya.chen@sdu.edu.kz")))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void requestCannotPointAtForeignPhotoLinks() throws Exception {
+        String body = "{\"title\":\"Leak\",\"category\":\"PLUMBING\",\"priority\":\"LOW\",\"dorm\":\"A\",\"room\":\"214\","
+                + "\"photoUrls\":[\"http://evil.example/pixel.png\"]}";
+        mvc.perform(post("/api/requests").header("Authorization", login("maya.chen@sdu.edu.kz"))
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+    }
+
+    // ---------- messages and formats ----------
+
+    @Test
+    void validationMessagesAreInEnglish() throws Exception {
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"maya.chen@sdu.edu.kz\",\"password\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("must not be blank")));
+    }
+
+    @Test
+    void universityEmailDomainIsCaseInsensitive() throws Exception {
+        String email = "Case" + System.nanoTime() + "@SDU.EDU.KZ";
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Case Test\",\"email\":\"" + email + "\",\"password\":\"secret1\","
+                                + "\"dorm\":\"A\",\"room\":\"1\"}"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void forbiddenAndUnauthorizedUseTheSameJsonShape() throws Exception {
+        mvc.perform(get("/api/requests"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Please sign in"))
+                .andExpect(jsonPath("$.timestamp").exists());
+        mvc.perform(get("/api/admin/stats").header("Authorization", login("maya.chen@sdu.edu.kz")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("You don't have access to this action"));
+    }
+
+    @Test
+    void forgotPasswordAnswersTheSameForKnownAndUnknownEmails() throws Exception {
+        for (String email : new String[]{"maya.chen@sdu.edu.kz", "nobody@sdu.edu.kz"}) {
+            mvc.perform(post("/api/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"" + email + "\"}"))
+                    .andExpect(status().isOk());
+        }
     }
 }

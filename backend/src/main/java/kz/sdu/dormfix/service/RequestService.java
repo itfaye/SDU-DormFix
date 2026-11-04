@@ -80,7 +80,7 @@ public class RequestService {
         r.setRoom(dto.room().trim());
         r.setReporter(reporter);
 
-        if (dto.photoUrls() != null) r.setPhotoUrls(new ArrayList<>(dto.photoUrls()));
+        r.setPhotoUrls(new ArrayList<>(FileStorageService.requireOwnUploads(dto.photoUrls())));
 
         User worker = null;
         if (dto.workerId() != null) {
@@ -229,7 +229,7 @@ public class RequestService {
     public UpdateDto comment(AuthUser me, Long id, String text, List<String> photoUrls) {
     MaintenanceRequest r = loadVisible(me, id);
     User author = userService.get(me.id());
-    RequestUpdate u = addUpdate(r, author, UpdateType.COMMENT, text.trim(), photoUrls);
+    RequestUpdate u = addUpdate(r, author, UpdateType.COMMENT, text.trim(), FileStorageService.requireOwnUploads(photoUrls));
     String title = "New comment from " + author.getFullName();
     if (!isReporter(me, r)) notifications.notify(r.getReporter(), title, r.getTitle(), r.getId());
     if (r.getWorker() != null && !isWorkerOf(me, r)) notifications.notify(r.getWorker(), title, r.getTitle(), r.getId());

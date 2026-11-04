@@ -11,8 +11,6 @@ import kz.sdu.dormfix.dto.Dtos.*;
 import kz.sdu.dormfix.exception.ApiException;
 import kz.sdu.dormfix.repository.PasswordResetTokenRepository;
 import kz.sdu.dormfix.repository.UserRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -26,7 +24,7 @@ import java.util.UUID;
 @Transactional
 public class AuthService {
 
-    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+    private static final int RESET_VALID_MINUTES = 30;
 
     private final UserRepository users;
     private final PasswordEncoder encoder;
@@ -34,16 +32,18 @@ public class AuthService {
     private final UserService userService;
     private final AuthProvider sduAuthProvider;
     private final PasswordResetTokenRepository resetTokens;
+    private final PasswordResetMailer mailer;
 
     public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwt,
                         UserService userService, AuthProvider sduAuthProvider,
-                        PasswordResetTokenRepository resetTokens) {
+                        PasswordResetTokenRepository resetTokens, PasswordResetMailer mailer) {
         this.users = users;
         this.encoder = encoder;
         this.jwt = jwt;
         this.userService = userService;
         this.sduAuthProvider = sduAuthProvider;
         this.resetTokens = resetTokens;
+        this.mailer = mailer;
     }
 
     @Transactional(readOnly = true)
@@ -108,9 +108,9 @@ public class AuthService {
             kz.sdu.dormfix.domain.PasswordResetToken t = new kz.sdu.dormfix.domain.PasswordResetToken();
             t.setToken(token);
             t.setUser(u);
-            t.setExpiresAt(Instant.now().plus(Duration.ofMinutes(30)));
+            t.setExpiresAt(Instant.now().plus(Duration.ofMinutes(RESET_VALID_MINUTES)));
             resetTokens.save(t);
-            log.info("Password reset link for {}: http://localhost:5173/reset-password#token={}", u.getEmail(), token);
+            mailer.sendResetLink(u.getEmail(), token, RESET_VALID_MINUTES);
         });
     }
 

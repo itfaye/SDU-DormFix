@@ -26,6 +26,16 @@ services:
       JWT_SECRET: please-change-this-to-a-long-random-secret-value
       CORS_ORIGINS: http://localhost:*,http://127.0.0.1:*
       UPLOADS_DIR: /data/uploads
+      # Address of the website: used in the links of password reset e-mails
+      FRONTEND_URL: http://localhost:3000
+      # To really send password reset e-mails, uncomment and fill in (see README):
+      # SPRING_MAIL_HOST: smtp.gmail.com
+      # SPRING_MAIL_PORT: 587
+      # SPRING_MAIL_USERNAME: you@gmail.com
+      # SPRING_MAIL_PASSWORD: app-password
+      # SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
+      # SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
+      # MAIL_FROM: you@gmail.com
     volumes:
       - uploads:/data/uploads
     ports:

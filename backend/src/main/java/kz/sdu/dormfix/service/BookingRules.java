@@ -36,7 +36,7 @@ public class BookingRules {
 
     public void validate(LocalDate date, Integer hour) {
         if (date == null || hour == null) throw ApiException.badRequest("Choose both a day and a time for the visit");
-        if (!HOURS.contains(hour)) throw ApiException.badRequest("Visits are possible at " + HOURS + ":00");
+        if (!HOURS.contains(hour)) throw ApiException.badRequest("Choose a visit time between 09:00 and 18:00 (13:00 is the lunch break)");
         if (isPast(date, hour)) throw ApiException.badRequest("This time has already passed");
         if (date.isAfter(today().plusDays(BOOKING_DAYS))) {
             throw ApiException.badRequest("Visits can be booked up to " + BOOKING_DAYS + " days ahead");
