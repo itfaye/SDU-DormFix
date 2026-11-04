@@ -3,6 +3,7 @@ import { useAuth } from "./auth.jsx";
 import Layout from "./components/Layout.jsx";
 import { Loading } from "./components/ui.jsx";
 import Login from "./pages/Login.jsx";
+import ResetPassword from "./pages/ResetPassword.jsx";
 import RequestDetails from "./pages/RequestDetails.jsx";
 import Notifications from "./pages/Notifications.jsx";
 import Chat from "./pages/Chat.jsx";
@@ -40,6 +41,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route element={<RequireAuth><Layout /></RequireAuth>}>
         <Route path="/dashboard" element={<ByRole student={<StudentDashboard />} worker={<WorkerDashboard />} admin={<AdminDashboard />} />} />
         <Route path="/requests" element={<ByRole student={<MyRequests />} admin={<AllRequests />} worker={<Navigate to="/tasks" replace />} />} />

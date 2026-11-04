@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Icon from "../components/Icon.jsx";
 import { ErrorBox } from "../components/ui.jsx";
+import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import campus from "../assets/campus.jpg";
 
@@ -14,7 +15,7 @@ const DEMO = {
 export default function Login() {
   const { login, register, sduLogin, sduVerifyCode } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState("login"); // login | register | sdu | sdu-code
+  const [mode, setMode] = useState("login"); // login | register | sdu | sdu-code | forgot | forgot-sent
   const [role, setRole] = useState("STUDENT");
   const [form, setForm] = useState({ email: "", password: "", fullName: "", dorm: "", room: "" });
   const [sdu, setSdu] = useState({ sduId: "", password: "", code: "" });
@@ -47,6 +48,9 @@ export default function Login() {
       } else if (mode === "sdu-code") {
         await sduVerifyCode(pendingId, sdu.code.trim());
         navigate("/dashboard");
+      } else if (mode === "forgot") {
+        await api("/auth/forgot-password", { method: "POST", body: { email: form.email } });
+        setMode("forgot-sent");
       }
     } catch (err) {
       setError(err.message);
@@ -93,6 +97,27 @@ export default function Login() {
               </button>
               <p className="authswitch">
                 <button type="button" className="linkbtn" onClick={backToSdu}>Back</button>
+              </p>
+            </>
+          ) : mode === "forgot" || mode === "forgot-sent" ? (
+            <>
+              <h1>Reset your password</h1>
+              {mode === "forgot-sent" ? (
+                <p className="sub">If that email is registered, we've sent a reset link to it. Check your inbox.</p>
+              ) : (
+                <>
+                  <p className="sub">Enter your university email and we'll send you a reset link.</p>
+                  <ErrorBox error={error} />
+                  <label className="fbox"><span>University email</span>
+                    <input type="email" required value={form.email} onChange={set("email")} autoFocus />
+                  </label>
+                  <button className="btn block" disabled={busy}>{busy ? "Sending…" : "Send reset link"}</button>
+                </>
+              )}
+              <p className="authswitch">
+                <button type="button" className="linkbtn" onClick={() => { setMode("login"); setError(""); }}>
+                  Back to sign in
+                </button>
               </p>
             </>
           ) : (
@@ -142,6 +167,14 @@ export default function Login() {
                            autoComplete={mode === "login" ? "current-password" : "new-password"} />
                   </label>
                 </>
+              )}
+
+              {mode === "login" && (
+                <p className="authswitch" style={{ marginTop: -4 }}>
+                  <button type="button" className="linkbtn" onClick={() => { setMode("forgot"); setError(""); }}>
+                    Forgot password?
+                  </button>
+                </p>
               )}
 
               {mode === "register" && (

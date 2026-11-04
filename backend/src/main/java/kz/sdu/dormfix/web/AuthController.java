@@ -29,16 +29,6 @@ public class AuthController {
         return auth.register(req);
     }
 
-    @GetMapping("/me")
-    public UserDto me(@AuthenticationPrincipal AuthUser me) {
-        return auth.me(me);
-    }
-
-    @PutMapping("/profile")
-    public UserDto updateProfile(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody ProfileUpdate dto) {
-        return auth.updateProfile(me, dto);
-    }
-    
     @PostMapping("/sdu-login")
     public SduAuthResponse sduLogin(@Valid @RequestBody SduLoginRequest req) {
         return auth.sduLogin(req);
@@ -47,5 +37,25 @@ public class AuthController {
     @PostMapping("/sdu-verify-code")
     public SduAuthResponse sduVerifyCode(@Valid @RequestBody SduVerifyRequest req) {
         return auth.sduVerifyCode(req);
+    }
+
+    @PostMapping("/forgot-password")
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest req) {
+        auth.forgotPassword(req.email());
+    }
+
+    @PostMapping("/reset-password")
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest req) {
+        auth.resetPassword(req.token(), req.newPassword());
+    }
+
+    @GetMapping("/me")
+    public UserDto me(@AuthenticationPrincipal AuthUser me) {
+        return auth.me(me);
+    }
+
+    @PutMapping("/profile")
+    public UserDto updateProfile(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody ProfileUpdate dto) {
+        return auth.updateProfile(me, dto);
     }
 }

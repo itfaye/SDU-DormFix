@@ -2,6 +2,7 @@
 const BASE = import.meta.env.VITE_API_URL || "";
 const TOKEN_KEY = "dormfix_token";
 
+
 let token = localStorage.getItem(TOKEN_KEY);
 
 export function setToken(value) {

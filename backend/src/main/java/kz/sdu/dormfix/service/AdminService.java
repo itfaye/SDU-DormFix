@@ -2,7 +2,10 @@ package kz.sdu.dormfix.service;
 
 import kz.sdu.dormfix.domain.*;
 import kz.sdu.dormfix.dto.Dtos.*;
+import kz.sdu.dormfix.exception.ApiException;
 import kz.sdu.dormfix.repository.MaintenanceRequestRepository;
+import kz.sdu.dormfix.repository.UserRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,7 +17,7 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** Statistics, student directory, worker schedule and CSV export for administrators. */
+/** Statistics, student directory, worker schedule, worker accounts and CSV export for administrators. */
 @Service
 @Transactional(readOnly = true)
 public class AdminService {
@@ -22,11 +25,33 @@ public class AdminService {
     private final MaintenanceRequestRepository requests;
     private final UserService userService;
     private final BookingRules rules;
+    private final UserRepository userRepo;
+    private final PasswordEncoder encoder;
 
-    public AdminService(MaintenanceRequestRepository requests, UserService userService, BookingRules rules) {
+    public AdminService(MaintenanceRequestRepository requests, UserService userService, BookingRules rules,
+                        UserRepository userRepo, PasswordEncoder encoder) {
         this.requests = requests;
         this.userService = userService;
         this.rules = rules;
+        this.userRepo = userRepo;
+        this.encoder = encoder;
+    }
+
+    @Transactional
+    public NewWorkerDto createWorker(CreateWorkerRequest dto) {
+        if (userRepo.existsByEmailIgnoreCase(dto.email().trim())) {
+            throw ApiException.conflict("An account with this email already exists");
+        }
+        String tempPassword = UUID.randomUUID().toString().substring(0, 8);
+        User u = new User();
+        u.setFullName(dto.fullName().trim());
+        u.setEmail(dto.email().trim().toLowerCase());
+        u.setPasswordHash(encoder.encode(tempPassword));
+        u.setRole(Role.WORKER);
+        u.setSpecialty(dto.specialty().trim());
+        u.setCategories(new HashSet<>(dto.categories()));
+        u = userRepo.save(u);
+        return new NewWorkerDto(Mapper.user(u), tempPassword);
     }
 
     public StatsDto stats(int days) {

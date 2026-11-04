@@ -9,31 +9,41 @@ import kz.sdu.dormfix.domain.Role;
 import kz.sdu.dormfix.domain.User;
 import kz.sdu.dormfix.dto.Dtos.*;
 import kz.sdu.dormfix.exception.ApiException;
+import kz.sdu.dormfix.repository.PasswordResetTokenRepository;
 import kz.sdu.dormfix.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 
 @Service
 @Transactional
 public class AuthService {
 
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+
     private final UserRepository users;
     private final PasswordEncoder encoder;
     private final JwtService jwt;
     private final UserService userService;
     private final AuthProvider sduAuthProvider;
+    private final PasswordResetTokenRepository resetTokens;
 
     public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwt,
-                        UserService userService, AuthProvider sduAuthProvider) {
+                        UserService userService, AuthProvider sduAuthProvider,
+                        PasswordResetTokenRepository resetTokens) {
         this.users = users;
         this.encoder = encoder;
         this.jwt = jwt;
         this.userService = userService;
         this.sduAuthProvider = sduAuthProvider;
+        this.resetTokens = resetTokens;
     }
 
     @Transactional(readOnly = true)
@@ -61,15 +71,14 @@ public class AuthService {
     }
 
     public SduAuthResponse sduLogin(SduLoginRequest req) {
-    LoginOutcome outcome = sduAuthProvider.login(req.sduId().trim(), req.password());
-
-    if (outcome instanceof LoginOutcome.Success s) {
-        return issueSduToken(s.profile());
-    }
-    if (outcome instanceof LoginOutcome.TwoFactorRequired t) {
-        return new SduAuthResponse("TWO_FACTOR_REQUIRED", null, t.pendingId(), null);
-    }
-    throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid SDU ID or password");
+        LoginOutcome outcome = sduAuthProvider.login(req.sduId().trim(), req.password());
+        if (outcome instanceof LoginOutcome.Success s) {
+            return issueSduToken(s.profile());
+        }
+        if (outcome instanceof LoginOutcome.TwoFactorRequired t) {
+            return new SduAuthResponse("TWO_FACTOR_REQUIRED", null, t.pendingId(), null);
+        }
+        throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid SDU ID or password");
     }
 
     public SduAuthResponse sduVerifyCode(SduVerifyRequest req) {
@@ -86,13 +95,31 @@ public class AuthService {
         u.setSduId(profile.sduId());
         if (isNew) {
             u.setRole(Role.STUDENT);
-            // студенты входят по SDU ID, а не по email/паролю; это поля-заглушки
-            // для схемы, рассчитанной на обычную регистрацию
             u.setEmail(profile.sduId() + "@sdu.placeholder");
             u.setPasswordHash(encoder.encode(UUID.randomUUID().toString()));
         }
         u = users.save(u);
         return new SduAuthResponse("SUCCESS", jwt.createToken(u), null, Mapper.user(u));
+    }
+
+    public void forgotPassword(String email) {
+        users.findByEmailIgnoreCase(email.trim()).ifPresent(u -> {
+            String token = UUID.randomUUID().toString();
+            kz.sdu.dormfix.domain.PasswordResetToken t = new kz.sdu.dormfix.domain.PasswordResetToken();
+            t.setToken(token);
+            t.setUser(u);
+            t.setExpiresAt(Instant.now().plus(Duration.ofMinutes(30)));
+            resetTokens.save(t);
+            log.info("Password reset link for {}: http://localhost:5173/reset-password#token={}", u.getEmail(), token);
+        });
+    }
+
+    public void resetPassword(String token, String newPassword) {
+        kz.sdu.dormfix.domain.PasswordResetToken t = resetTokens.findByToken(token)
+                .filter(x -> !x.isUsed() && x.getExpiresAt().isAfter(Instant.now()))
+                .orElseThrow(() -> ApiException.badRequest("This reset link is invalid or has expired"));
+        t.getUser().setPasswordHash(encoder.encode(newPassword));
+        t.setUsed(true);
     }
 
     @Transactional(readOnly = true)

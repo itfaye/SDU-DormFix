@@ -1,8 +1,10 @@
 package kz.sdu.dormfix.web;
 
+import jakarta.validation.Valid;
 import kz.sdu.dormfix.dto.Dtos.*;
 import kz.sdu.dormfix.service.AdminService;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -30,6 +32,12 @@ public class AdminController {
     @GetMapping("/students")
     public List<StudentDto> students() {
         return service.students();
+    }
+
+    @PostMapping("/workers")
+    @ResponseStatus(HttpStatus.CREATED)
+    public NewWorkerDto createWorker(@Valid @RequestBody CreateWorkerRequest dto) {
+        return service.createWorker(dto);
     }
 
     @GetMapping("/stats/export")
