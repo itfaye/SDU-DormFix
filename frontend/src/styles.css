@@ -294,3 +294,7 @@ textarea.box{width:100%;border:1px solid var(--line);border-radius:10px;backgrou
 .btn.danger-solid{background:var(--err);color:#fff;border-color:transparent}
 .pill.off{background:var(--err-bg);color:var(--err)}
 .tbl tr.off td{opacity:.62}
+
+/* Dropdown lists: the browser draws them itself, so give the options the theme colours (light text on a white list was unreadable in dark mode) */
+select option{background:var(--card);color:var(--ink)}
+select option:disabled{color:var(--ink-3)}
