@@ -220,20 +220,47 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 ### Password reset e-mails
 
 "Forgot password?" creates a one-time link that is valid for 30 minutes and sends it by e-mail.
-E-mail only works once an SMTP server is configured. Without `SPRING_MAIL_HOST` nothing can be sent,
-so for local development the link is printed to the backend log instead:
-`E-mail is not configured. Password reset link for ...`.
+Sending needs an SMTP account. Without one nothing is sent and the backend prints the link in its log:
+`Password reset e-mails are OFF ... Password reset link for <address>: <link>`.
 
-Example for Gmail (use an app password, not your normal one):
+**Turn the e-mails on with Docker (2 minutes, Gmail):**
 
-```bash
-SPRING_MAIL_HOST=smtp.gmail.com SPRING_MAIL_PORT=587 \
-SPRING_MAIL_USERNAME=you@gmail.com SPRING_MAIL_PASSWORD=app-password \
-SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true \
-MAIL_FROM=you@gmail.com mvn spring-boot:run
+1. On your Google account turn on 2-Step Verification, then create an **app password**
+   (https://myaccount.google.com/apppasswords). It is 16 characters; your normal password does not work.
+2. Copy the example file and fill it in. `.env` is ignored by git, so the password is never committed:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Set `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` and `MAIL_FROM` (the same Gmail address).
+3. Restart the backend:
+
+   ```bash
+   docker compose up --build
+   ```
+
+4. In the backend log you should see `Password reset e-mails are ON: SMTP smtp.gmail.com:587 ...`.
+   Request a reset for an account whose address you can read and check the inbox, including the spam
+   folder. Self-registration only accepts `@sdu.edu.kz` addresses, so register with your own SDU e-mail.
+
+Without Docker, set the same variables before `mvn spring-boot:run`. PowerShell:
+
+```powershell
+$env:SPRING_MAIL_HOST="smtp.gmail.com"; $env:SPRING_MAIL_PORT="587"
+$env:SPRING_MAIL_USERNAME="you@gmail.com"; $env:SPRING_MAIL_PASSWORD="app-password"
+$env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH="true"; $env:SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE="true"
+$env:MAIL_FROM="you@gmail.com"; $env:FRONTEND_URL="http://localhost:5173"
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-With Docker Compose put the same variables into the `backend` service `environment:` block.
+Notes:
+
+- The demo accounts (`maya.chen@sdu.edu.kz`, workers, admin) have addresses that do not exist, so mail to them
+  goes nowhere. Test with an account registered with your own address, or take the link from the log.
+- Another provider only changes host and port (`smtp.office365.com` / `587`, or your university's SMTP server).
+- If sending fails (wrong password, blocked port), the backend log shows `Could not send the password reset e-mail`
+  with the reason; the user still sees the same neutral answer.
 
 ### Password reset for "Sign in with SDU ID" accounts
 

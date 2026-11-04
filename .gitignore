@@ -5,6 +5,9 @@ Thumbs.db
 .vscode/
 *.iml
 
+# Secrets: mail password etc. (copy .env.example to .env)
+.env
+
 # Frontend
 frontend/node_modules/
 frontend/dist/

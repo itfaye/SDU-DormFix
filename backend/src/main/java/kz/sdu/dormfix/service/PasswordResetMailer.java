@@ -6,6 +6,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.stereotype.Component;
 
 /**
@@ -30,11 +31,29 @@ public class PasswordResetMailer {
         this.mailSender = mailSender;
         this.frontendUrl = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
         this.from = from;
+
+        JavaMailSender sender = configuredSender();
+        if (sender instanceof JavaMailSenderImpl impl) {
+            log.info("Password reset e-mails are ON: SMTP {}:{} as {}, from {}",
+                    impl.getHost(), impl.getPort(), impl.getUsername() == null ? "(no login)" : impl.getUsername(), from);
+        } else {
+            log.info("Password reset e-mails are OFF (no SMTP configured): reset links are printed in this log. "
+                    + "Copy .env.example to .env to turn them on.");
+        }
+    }
+
+    /** The mail sender, or null when SMTP is not configured (an empty SPRING_MAIL_HOST counts as not configured). */
+    private JavaMailSender configuredSender() {
+        JavaMailSender sender = mailSender.getIfAvailable();
+        if (sender instanceof JavaMailSenderImpl impl && (impl.getHost() == null || impl.getHost().isBlank())) {
+            return null;
+        }
+        return sender;
     }
 
     public void sendResetLink(String email, String token, int validMinutes) {
         String link = frontendUrl + "/reset-password#token=" + token;
-        JavaMailSender sender = mailSender.getIfAvailable();
+        JavaMailSender sender = configuredSender();
         if (sender == null) {
             log.info("E-mail is not configured. Password reset link for {}: {}", email, link);
             return;
