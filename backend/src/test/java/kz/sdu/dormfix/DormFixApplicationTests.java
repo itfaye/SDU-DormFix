@@ -24,6 +24,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DormFixApplicationTests {
 
     @Autowired MockMvc mvc;
+    @Autowired kz.sdu.dormfix.repository.UserRepository users;
+    @Autowired kz.sdu.dormfix.repository.PasswordResetTokenRepository resetTokens;
     @Autowired ObjectMapper json;
 
     private String login(String email) throws Exception {
@@ -200,5 +202,28 @@ class DormFixApplicationTests {
                             .content("{\"email\":\"" + email + "\"}"))
                     .andExpect(status().isOk());
         }
+    }
+
+    @Test
+    void sduIdAccountsGetNoDormFixResetLink() throws Exception {
+        kz.sdu.dormfix.domain.User u = new kz.sdu.dormfix.domain.User();
+        u.setFullName("Portal Student");
+        u.setSduId("250118999");
+        u.setEmail("250118999@sdu.placeholder");
+        u.setPasswordHash("not-a-real-hash");
+        u.setRole(kz.sdu.dormfix.domain.Role.STUDENT);
+        users.save(u);
+
+        long before = resetTokens.count();
+        mvc.perform(post("/api/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"250118999@sdu.placeholder\"}"))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals(before, resetTokens.count());
+
+        // an ordinary DormFix account still gets a token
+        mvc.perform(post("/api/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"lina.park@sdu.edu.kz\"}"))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals(before + 1, resetTokens.count());
     }
 }

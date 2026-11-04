@@ -6,6 +6,9 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import campus from "../assets/campus.jpg";
 
+// Passwords of SDU-ID accounts belong to the SDU portal, so they are also reset there.
+const SDU_RESET_URL = "https://my.sdu.edu.kz/passwForgot/";
+
 const DEMO = {
   STUDENT: "maya.chen@sdu.edu.kz",
   WORKER: "priya.nair@sdu.edu.kz",
@@ -115,6 +118,12 @@ export default function Login() {
                 </>
               )}
               <p className="authswitch">
+                Sign in with your SDU ID? Your password is kept by SDU, so{" "}
+                <a className="linkbtn" href={SDU_RESET_URL} target="_blank" rel="noopener noreferrer">
+                  reset it on the SDU portal
+                </a>.
+              </p>
+              <p className="authswitch">
                 <button type="button" className="linkbtn" onClick={() => { setMode("login"); setError(""); }}>
                   Back to sign in
                 </button>
@@ -154,6 +163,11 @@ export default function Login() {
                     <input type="password" required value={sdu.password} onChange={setS("password")}
                            autoComplete="current-password" />
                   </label>
+                  <p className="authswitch" style={{ marginTop: -4 }}>
+                    <a className="linkbtn" href={SDU_RESET_URL} target="_blank" rel="noopener noreferrer">
+                      Forgot your SDU password?
+                    </a>
+                  </p>
                 </>
               ) : (
                 <>

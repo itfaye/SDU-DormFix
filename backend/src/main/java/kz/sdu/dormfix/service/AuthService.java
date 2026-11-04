@@ -103,7 +103,9 @@ public class AuthService {
     }
 
     public void forgotPassword(String email) {
-        users.findByEmailIgnoreCase(email.trim()).ifPresent(u -> {
+        // Accounts created through "Sign in with SDU ID" have no DormFix password (the SDU portal checks it),
+        // and their e-mail is only a placeholder, so there is nothing to reset here: they use the portal.
+        users.findByEmailIgnoreCase(email.trim()).filter(u -> u.getSduId() == null).ifPresent(u -> {
             String token = UUID.randomUUID().toString();
             kz.sdu.dormfix.domain.PasswordResetToken t = new kz.sdu.dormfix.domain.PasswordResetToken();
             t.setToken(token);
