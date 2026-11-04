@@ -261,4 +261,117 @@ class DormFixApplicationTests {
                     .andExpect(status().isForbidden());
         }
     }
+
+    // ---------- US28 Manage Students ----------
+
+    /** Registers a throw-away student so these tests do not disturb the demo accounts used elsewhere. */
+    private String[] newStudent() throws Exception {
+        String email = "us28" + System.nanoTime() + "@sdu.edu.kz";
+        String body = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Us28 Student\",\"email\":\"" + email + "\",\"password\":\"secret1\","
+                                + "\"dorm\":\"A\",\"room\":\"101\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode n = json.readTree(body);
+        return new String[]{email, "Bearer " + n.get("token").asText(), n.get("user").get("id").asText()};
+    }
+
+    private String editBody(String dorm, String room, boolean active) {
+        return "{\"dorm\":\"" + dorm + "\",\"room\":\"" + room + "\",\"active\":" + active + "}";
+    }
+
+    @Test
+    void adminCanChangeStudentRoom() throws Exception {
+        String[] st = newStudent();
+        String admin = login("admin@sdu.edu.kz");
+        mvc.perform(put("/api/admin/students/" + st[2]).header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(editBody("B", "305", true)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dorm").value("B"))
+                .andExpect(jsonPath("$.room").value("305"))
+                .andExpect(jsonPath("$.active").value(true));
+        // the change is shown to the student and saved in the directory
+        mvc.perform(get("/api/auth/me").header("Authorization", st[1]))
+                .andExpect(jsonPath("$.dorm").value("B")).andExpect(jsonPath("$.room").value("305"));
+        // and the student is told about it
+        mvc.perform(get("/api/notifications").header("Authorization", st[1]))
+                .andExpect(jsonPath("$[0].title").value("Your room was updated"));
+    }
+
+    @Test
+    void deactivatedStudentCannotSignInButHistoryIsKept() throws Exception {
+        String[] st = newStudent();
+        String admin = login("admin@sdu.edu.kz");
+        // the student has one request
+        mvc.perform(post("/api/requests").header("Authorization", st[1]).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Tap leaks\",\"category\":\"PLUMBING\",\"priority\":\"LOW\","
+                                + "\"dorm\":\"A\",\"room\":\"101\"}"))
+                .andExpect(status().isCreated());
+
+        mvc.perform(put("/api/admin/students/" + st[2]).header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(editBody("A", "101", false)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.totalRequests").value(1));
+
+        // cannot sign in, even with the right password
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + st[0] + "\",\"password\":\"secret1\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("deactivated")));
+        // a wrong password still looks like any wrong password (the status is not revealed)
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + st[0] + "\",\"password\":\"wrong-pass\"}"))
+                .andExpect(status().isUnauthorized());
+        // an already open session stops working
+        mvc.perform(get("/api/requests").header("Authorization", st[1])).andExpect(status().isUnauthorized());
+
+        // the history is kept and visible to the administrator
+        mvc.perform(get("/api/admin/students").header("Authorization", admin))
+                .andExpect(jsonPath("$[?(@.email=='" + st[0] + "')].active").value(false))
+                .andExpect(jsonPath("$[?(@.email=='" + st[0] + "')].totalRequests").value(1));
+
+        // reactivation restores access
+        mvc.perform(put("/api/admin/students/" + st[2]).header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(editBody("A", "101", true)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + st[0] + "\",\"password\":\"secret1\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void onlyAdministratorsCanManageStudents() throws Exception {
+        String[] st = newStudent();
+        mvc.perform(put("/api/admin/students/" + st[2]).header("Authorization", st[1])
+                        .contentType(MediaType.APPLICATION_JSON).content(editBody("B", "9", true)))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/admin/students/" + st[2]).header("Authorization", login("timur.abenov@sdu.edu.kz"))
+                        .contentType(MediaType.APPLICATION_JSON).content(editBody("B", "9", true)))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/admin/students/" + st[2]).contentType(MediaType.APPLICATION_JSON)
+                        .content(editBody("B", "9", true)))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/students").header("Authorization", st[1])).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void studentEditIsValidatedAndOnlyForStudents() throws Exception {
+        String[] st = newStudent();
+        String admin = login("admin@sdu.edu.kz");
+        mvc.perform(put("/api/admin/students/" + st[2]).header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(editBody("A", "  ", true)))
+                .andExpect(status().isBadRequest());
+        // a worker is not a student, so this endpoint cannot touch it
+        String workerToken = login("timur.abenov@sdu.edu.kz");
+        String workerId = json.readTree(mvc.perform(get("/api/auth/me").header("Authorization", workerToken))
+                .andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(put("/api/admin/students/" + workerId).header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(editBody("A", "1", true)))
+                .andExpect(status().isNotFound());
+        mvc.perform(put("/api/admin/students/99999").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(editBody("A", "1", true)))
+                .andExpect(status().isNotFound());
+        // untouched
+        mvc.perform(get("/api/auth/me").header("Authorization", st[1])).andExpect(jsonPath("$.room").value("101"));
+    }
 }

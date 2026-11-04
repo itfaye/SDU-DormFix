@@ -34,6 +34,11 @@ public class AdminController {
         return service.students();
     }
 
+    @PutMapping("/students/{id}")
+    public StudentDto updateStudent(@PathVariable Long id, @Valid @RequestBody UpdateStudent dto) {
+        return service.updateStudent(id, dto);
+    }
+
     @PostMapping("/workers")
     @ResponseStatus(HttpStatus.CREATED)
     public NewWorkerDto createWorker(@Valid @RequestBody CreateWorkerRequest dto) {

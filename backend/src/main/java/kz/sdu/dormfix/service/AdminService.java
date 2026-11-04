@@ -27,9 +27,11 @@ public class AdminService {
     private final BookingRules rules;
     private final UserRepository userRepo;
     private final PasswordEncoder encoder;
+    private final NotificationService notifications;
 
     public AdminService(MaintenanceRequestRepository requests, UserService userService, BookingRules rules,
-                        UserRepository userRepo, PasswordEncoder encoder) {
+                        UserRepository userRepo, PasswordEncoder encoder, NotificationService notifications) {
+        this.notifications = notifications;
         this.requests = requests;
         this.userService = userService;
         this.rules = rules;
@@ -101,11 +103,38 @@ public class AdminService {
     public List<StudentDto> students() {
         Map<Long, List<MaintenanceRequest>> byReporter = requests.findAll().stream()
                 .collect(Collectors.groupingBy(r -> r.getReporter().getId()));
-        return userService.students().stream().map(s -> {
-            List<MaintenanceRequest> mine = byReporter.getOrDefault(s.getId(), List.of());
-            long active = mine.stream().filter(r -> r.getStatus() != RequestStatus.CONFIRMED).count();
-            return new StudentDto(s.getId(), s.getFullName(), s.getEmail(), s.getDorm(), s.getRoom(), active, mine.size());
-        }).sorted(Comparator.comparingLong(StudentDto::totalRequests).reversed()).toList();
+        return userService.students().stream()
+                .map(s -> studentDto(s, byReporter.getOrDefault(s.getId(), List.of())))
+                .sorted(Comparator.comparingLong(StudentDto::totalRequests).reversed()).toList();
+    }
+
+    private static StudentDto studentDto(User s, List<MaintenanceRequest> mine) {
+        long active = mine.stream().filter(r -> r.getStatus() != RequestStatus.CONFIRMED).count();
+        return new StudentDto(s.getId(), s.getFullName(), s.getEmail(), s.getDorm(), s.getRoom(),
+                active, mine.size(), s.isActive());
+    }
+
+    /**
+     * Changes a student's dormitory and room and activates or deactivates the account.
+     * A deactivated account cannot sign in, but its requests stay in the history.
+     */
+    @Transactional
+    public StudentDto updateStudent(Long id, UpdateStudent dto) {
+        User s = userRepo.findById(id).filter(u -> u.getRole() == Role.STUDENT)
+                .orElseThrow(() -> ApiException.notFound("Student"));
+        String dorm = dto.dorm().trim();
+        String room = dto.room().trim();
+        if (dorm.isEmpty() || room.isEmpty()) throw ApiException.badRequest("Dorm and room are required");
+
+        boolean moved = !dorm.equals(s.getDorm()) || !room.equals(s.getRoom());
+        s.setDorm(dorm);
+        s.setRoom(room);
+        s.setActive(dto.active());
+        if (moved && s.isActive()) {
+            notifications.notify(s, "Your room was updated",
+                    "The dormitory office changed your room to Dorm " + dorm + ", room " + room + ".", null);
+        }
+        return studentDto(s, requests.findByReporter_IdOrderByCreatedAtDesc(s.getId()));
     }
 
     public List<WorkerSchedule> schedule(int days) {

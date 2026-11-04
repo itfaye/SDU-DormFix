@@ -13,6 +13,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmailIgnoreCase(String email);
 
+    /** Used on every request to stop sessions of deactivated accounts. */
+    boolean existsByIdAndActiveFalse(Long id);
+
     Optional<User> findBySduId(String sduId);
 
     List<User> findByRoleOrderByFullNameAsc(Role role);

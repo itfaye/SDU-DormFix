@@ -66,7 +66,13 @@ public final class Dtos {
     public record WorkerSchedule(WorkerDto worker, List<DayLoad> days) {}
 
     public record StudentDto(Long id, String fullName, String email, String dorm, String room,
-                             long activeRequests, long totalRequests) {}
+                             long activeRequests, long totalRequests, boolean active) {}
+
+    /** Admin edit of a student account: dorm, room and whether the account may sign in. */
+    public record UpdateStudent(
+            @NotBlank @Size(max = 10) String dorm,
+            @NotBlank @Size(max = 20) String room,
+            @NotNull Boolean active) {}
 
     // ---------- requests ----------
 

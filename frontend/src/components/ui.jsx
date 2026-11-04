@@ -39,6 +39,26 @@ export const Stat = ({ label, value, note }) => (
   </div>
 );
 
+/** A centred dialog. Closes with the x, Escape, or a click on the dark background. */
+export function Modal({ title, sub, onClose, children }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="modal-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="modal-h">
+          <div><h3>{title}</h3>{sub && <p className="cs" style={{ margin: "2px 0 0" }}>{sub}</p>}</div>
+          <button type="button" className="modal-x" aria-label="Close" onClick={onClose}>×</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export const Loading = () => <div className="loading">Loading…</div>;
 
 export const ErrorBox = ({ error }) => (error ? <div className="error-box">{error}</div> : null);

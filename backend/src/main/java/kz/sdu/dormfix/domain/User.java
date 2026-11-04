@@ -56,6 +56,10 @@ public class User {
     @Column(name = "category", length = 30)
     private Set<Category> categories = new HashSet<>();
 
+    /** A deactivated student can no longer sign in, but the request history is kept. */
+    @Column(nullable = false, columnDefinition = "boolean not null default true")
+    private boolean active = true;
+
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 }

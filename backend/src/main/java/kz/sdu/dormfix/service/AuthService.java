@@ -25,6 +25,7 @@ import java.util.UUID;
 public class AuthService {
 
     private static final int RESET_VALID_MINUTES = 30;
+    static final String DEACTIVATED = "This account is deactivated. Please contact the dormitory office.";
 
     private final UserRepository users;
     private final PasswordEncoder encoder;
@@ -51,6 +52,7 @@ public class AuthService {
         User u = users.findByEmailIgnoreCase(req.email().trim())
                 .filter(x -> encoder.matches(req.password(), x.getPasswordHash()))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid email or password"));
+        if (!u.isActive()) throw ApiException.forbidden(DEACTIVATED);
         return new AuthResponse(jwt.createToken(u), Mapper.user(u));
     }
 
@@ -94,6 +96,7 @@ public class AuthService {
         if (!isNew && u.getRole() != Role.STUDENT) {
             throw ApiException.forbidden("Workers and administrators sign in with their e-mail and password");
         }
+        if (!isNew && !u.isActive()) throw ApiException.forbidden(DEACTIVATED);
 
         u.setFullName((profile.firstName() + " " + profile.lastName()).trim());
         u.setSduId(profile.sduId());
@@ -109,7 +112,7 @@ public class AuthService {
     public void forgotPassword(String email) {
         // Accounts created through "Sign in with SDU ID" have no DormFix password (the SDU portal checks it),
         // and their e-mail is only a placeholder, so there is nothing to reset here: they use the portal.
-        users.findByEmailIgnoreCase(email.trim()).filter(u -> u.getSduId() == null).ifPresent(u -> {
+        users.findByEmailIgnoreCase(email.trim()).filter(u -> u.getSduId() == null && u.isActive()).ifPresent(u -> {
             String token = UUID.randomUUID().toString();
             kz.sdu.dormfix.domain.PasswordResetToken t = new kz.sdu.dormfix.domain.PasswordResetToken();
             t.setToken(token);
