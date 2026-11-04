@@ -23,7 +23,7 @@ public final class Dtos {
     public record RegisterRequest(
             @NotBlank @Size(max = 100) String fullName,
             @NotBlank @Email @Pattern(regexp = "(?i).+@sdu\\.edu\\.kz$", message = "use your @sdu.edu.kz email") String email,
-            @NotBlank @Size(min = 6, max = 100) String password,
+            @NotBlank @Size(min = 8, max = 100, message = "use at least 8 characters") String password,
             @NotBlank @Size(max = 10) String dorm,
             @NotBlank @Size(max = 20) String room) {}
 
@@ -36,6 +36,13 @@ public final class Dtos {
                           String dorm, String room, String specialty, Set<Category> categories) {}
 
     public record AuthResponse(String token, UserDto user) {}
+
+    /** "SUCCESS" (signed in, token and user set) or "VERIFICATION_REQUIRED" (a confirmation link was sent first). */
+    public record RegisterResponse(String status, String token, UserDto user) {}
+
+    public record VerifyEmailRequest(@NotBlank String token) {}
+
+    public record ResendVerificationRequest(@NotBlank @Email String email) {}
 
     public record SduLoginRequest(@NotBlank String sduId, @NotBlank String password) {}
 
@@ -53,7 +60,7 @@ public final class Dtos {
 
     public record ForgotPasswordRequest(@NotBlank @Email String email) {}
 
-    public record ResetPasswordRequest(@NotBlank String token, @NotBlank @Size(min = 6, max = 100) String newPassword) {}
+    public record ResetPasswordRequest(@NotBlank String token, @NotBlank @Size(min = 8, max = 100, message = "use at least 8 characters") String newPassword) {}
 
     public record WorkerDto(Long id, String fullName, String specialty, Set<Category> categories) {}
 

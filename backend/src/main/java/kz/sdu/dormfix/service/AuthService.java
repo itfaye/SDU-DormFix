@@ -9,6 +9,7 @@ import kz.sdu.dormfix.domain.Role;
 import kz.sdu.dormfix.domain.User;
 import kz.sdu.dormfix.dto.Dtos.*;
 import kz.sdu.dormfix.exception.ApiException;
+import kz.sdu.dormfix.repository.EmailVerificationTokenRepository;
 import kz.sdu.dormfix.repository.PasswordResetTokenRepository;
 import kz.sdu.dormfix.repository.UserRepository;
 import org.springframework.http.HttpStatus;
@@ -25,6 +26,7 @@ import java.util.UUID;
 public class AuthService {
 
     private static final int RESET_VALID_MINUTES = 30;
+    private static final int VERIFY_VALID_HOURS = 24;
     static final String DEACTIVATED = "This account is deactivated. Please contact the dormitory office.";
 
     private final UserRepository users;
@@ -33,11 +35,14 @@ public class AuthService {
     private final UserService userService;
     private final AuthProvider sduAuthProvider;
     private final PasswordResetTokenRepository resetTokens;
-    private final PasswordResetMailer mailer;
+    private final AccountMailer mailer;
+    private final AuthGuard guard;
+    private final EmailVerificationTokenRepository verificationTokens;
 
     public AuthService(UserRepository users, PasswordEncoder encoder, JwtService jwt,
                         UserService userService, AuthProvider sduAuthProvider,
-                        PasswordResetTokenRepository resetTokens, PasswordResetMailer mailer) {
+                        PasswordResetTokenRepository resetTokens, AccountMailer mailer, AuthGuard guard,
+                        EmailVerificationTokenRepository verificationTokens) {
         this.users = users;
         this.encoder = encoder;
         this.jwt = jwt;
@@ -45,47 +50,113 @@ public class AuthService {
         this.sduAuthProvider = sduAuthProvider;
         this.resetTokens = resetTokens;
         this.mailer = mailer;
+        this.guard = guard;
+        this.verificationTokens = verificationTokens;
     }
 
     @Transactional(readOnly = true)
-    public AuthResponse login(LoginRequest req) {
-        User u = users.findByEmailIgnoreCase(req.email().trim())
+    public AuthResponse login(LoginRequest req, String address) {
+        String email = req.email().trim();
+        guard.checkSignIn("login", email, address);
+        User u = users.findByEmailIgnoreCase(email)
                 .filter(x -> encoder.matches(req.password(), x.getPasswordHash()))
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid email or password"));
+                .orElse(null);
+        if (u == null) {
+            guard.signInFailed("login", email, address);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+        }
+        guard.signInSucceeded("login", email, address);
         if (!u.isActive()) throw ApiException.forbidden(DEACTIVATED);
+        if (!u.isEmailVerified()) {
+            throw ApiException.forbidden("Please confirm your e-mail address first. We sent you a link when you registered.");
+        }
         return new AuthResponse(jwt.createToken(u), Mapper.user(u));
     }
 
     /** Self-registration is for students only; workers and admins are created by the dormitory office. */
-    public AuthResponse register(RegisterRequest req) {
-        if (users.existsByEmailIgnoreCase(req.email().trim())) {
-            throw ApiException.conflict("An account with this email already exists");
+    public RegisterResponse register(RegisterRequest req, String address) {
+        String email = req.email().trim().toLowerCase();
+        PasswordPolicy.check(req.password(), email);
+        boolean confirm = mailer.verificationRequired();
+
+        User u = users.findByEmailIgnoreCase(email).orElse(null);
+        if (u != null) {
+            // A registration nobody confirmed proved nothing about who owns the address, so registering again with
+            // it replaces that attempt (otherwise a stranger could block someone's own address). A confirmed
+            // account, or one of the dormitory office, is never touched.
+            if (u.isEmailVerified() || u.getRole() != Role.STUDENT) {
+                throw ApiException.conflict("An account with this email already exists");
+            }
+            verificationTokens.deleteByUserId(u.getId());
+        } else {
+            u = new User();
+            u.setEmail(email);
+            u.setRole(Role.STUDENT);
         }
-        User u = new User();
         u.setFullName(req.fullName().trim());
-        u.setEmail(req.email().trim().toLowerCase());
         u.setPasswordHash(encoder.encode(req.password()));
-        u.setRole(Role.STUDENT);
         u.setDorm(req.dorm().trim());
         u.setRoom(req.room().trim());
+        u.setEmailVerified(!confirm);
         u = users.save(u);
-        return new AuthResponse(jwt.createToken(u), Mapper.user(u));
+
+        if (confirm) {
+            sendConfirmation(u, address);
+            return new RegisterResponse("VERIFICATION_REQUIRED", null, null);
+        }
+        return new RegisterResponse("SUCCESS", jwt.createToken(u), Mapper.user(u));
     }
 
-    public SduAuthResponse sduLogin(SduLoginRequest req) {
-        LoginOutcome outcome = sduAuthProvider.login(req.sduId().trim(), req.password());
+    /** Sends a fresh confirmation link (limited per address, silently). */
+    private void sendConfirmation(User u, String address) {
+        if (!guard.allowMail("verify", u.getEmail(), address)) return;
+        String token = UUID.randomUUID().toString();
+        kz.sdu.dormfix.domain.EmailVerificationToken t = new kz.sdu.dormfix.domain.EmailVerificationToken();
+        t.setToken(TokenHasher.sha256(token));
+        t.setUser(u);
+        t.setExpiresAt(Instant.now().plus(Duration.ofHours(VERIFY_VALID_HOURS)));
+        verificationTokens.save(t);
+        mailer.sendVerificationLink(u.getEmail(), token, VERIFY_VALID_HOURS);
+    }
+
+    /** Always answers the same, whether or not the address is registered. */
+    public void resendConfirmation(String email, String address) {
+        users.findByEmailIgnoreCase(email.trim())
+                .filter(u -> !u.isEmailVerified() && u.getRole() == Role.STUDENT && u.getSduId() == null)
+                .ifPresent(u -> sendConfirmation(u, address));
+    }
+
+    public void verifyEmail(String token) {
+        kz.sdu.dormfix.domain.EmailVerificationToken t = verificationTokens.findByToken(TokenHasher.sha256(token))
+                .filter(x -> !x.isUsed() && x.getExpiresAt().isAfter(Instant.now()))
+                .orElseThrow(() -> ApiException.badRequest("This confirmation link is invalid or has expired"));
+        t.getUser().setEmailVerified(true);
+        t.setUsed(true);
+    }
+
+    public SduAuthResponse sduLogin(SduLoginRequest req, String address) {
+        // Every try is a real request to the university portal, so guessing is limited here, not only there.
+        String sduId = req.sduId().trim();
+        guard.checkSignIn("sdu", sduId, address);
+        LoginOutcome outcome = sduAuthProvider.login(sduId, req.password());
         if (outcome instanceof LoginOutcome.Success s) {
+            guard.signInSucceeded("sdu", sduId, address);
             return issueSduToken(s.profile());
         }
         if (outcome instanceof LoginOutcome.TwoFactorRequired t) {
             return new SduAuthResponse("TWO_FACTOR_REQUIRED", null, t.pendingId(), null);
         }
+        guard.signInFailed("sdu", sduId, address);
         throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid SDU ID or password");
     }
 
     public SduAuthResponse sduVerifyCode(SduVerifyRequest req) {
-        SduProfile profile = sduAuthProvider.verifyCode(req.pendingId(), req.code())
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid or expired code"));
+        guard.checkCode(req.pendingId());
+        SduProfile profile = sduAuthProvider.verifyCode(req.pendingId(), req.code()).orElse(null);
+        if (profile == null) {
+            guard.codeFailed(req.pendingId());
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid or expired code");
+        }
         return issueSduToken(profile);
     }
 
@@ -109,13 +180,15 @@ public class AuthService {
         return new SduAuthResponse("SUCCESS", jwt.createToken(u), null, Mapper.user(u));
     }
 
-    public void forgotPassword(String email) {
+    public void forgotPassword(String email, String address) {
+        // Too many requests are ignored without a word: the caller always gets the same neutral answer.
+        if (!guard.allowMail("reset", email, address)) return;
         // Accounts created through "Sign in with SDU ID" have no DormFix password (the SDU portal checks it),
         // and their e-mail is only a placeholder, so there is nothing to reset here: they use the portal.
         users.findByEmailIgnoreCase(email.trim()).filter(u -> u.getSduId() == null && u.isActive()).ifPresent(u -> {
             String token = UUID.randomUUID().toString();
             kz.sdu.dormfix.domain.PasswordResetToken t = new kz.sdu.dormfix.domain.PasswordResetToken();
-            t.setToken(token);
+            t.setToken(TokenHasher.sha256(token)); // only the hash is stored; the link carries the real token
             t.setUser(u);
             t.setExpiresAt(Instant.now().plus(Duration.ofMinutes(RESET_VALID_MINUTES)));
             resetTokens.save(t);
@@ -124,10 +197,14 @@ public class AuthService {
     }
 
     public void resetPassword(String token, String newPassword) {
-        kz.sdu.dormfix.domain.PasswordResetToken t = resetTokens.findByToken(token)
+        kz.sdu.dormfix.domain.PasswordResetToken t = resetTokens.findByToken(TokenHasher.sha256(token))
                 .filter(x -> !x.isUsed() && x.getExpiresAt().isAfter(Instant.now()))
                 .orElseThrow(() -> ApiException.badRequest("This reset link is invalid or has expired"));
+        PasswordPolicy.check(newPassword, t.getUser().getEmail());
         t.getUser().setPasswordHash(encoder.encode(newPassword));
+        // Sessions opened before the reset (maybe by whoever knew the old password) stop working.
+        t.getUser().setTokenVersion(t.getUser().getTokenVersion() + 1);
+        t.getUser().setEmailVerified(true); // the reset link reached the mailbox, which proves it is theirs
         t.setUsed(true);
     }
 

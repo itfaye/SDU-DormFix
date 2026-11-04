@@ -180,7 +180,7 @@ class DormFixApplicationTests {
     void universityEmailDomainIsCaseInsensitive() throws Exception {
         String email = "Case" + System.nanoTime() + "@SDU.EDU.KZ";
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\":\"Case Test\",\"email\":\"" + email + "\",\"password\":\"secret1\","
+                        .content("{\"fullName\":\"Case Test\",\"email\":\"" + email + "\",\"password\":\"secret-pass-1\","
                                 + "\"dorm\":\"A\",\"room\":\"1\"}"))
                 .andExpect(status().isCreated());
     }
@@ -268,7 +268,7 @@ class DormFixApplicationTests {
     private String[] newStudent() throws Exception {
         String email = "us28" + System.nanoTime() + "@sdu.edu.kz";
         String body = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\":\"Us28 Student\",\"email\":\"" + email + "\",\"password\":\"secret1\","
+                        .content("{\"fullName\":\"Us28 Student\",\"email\":\"" + email + "\",\"password\":\"secret-pass-1\","
                                 + "\"dorm\":\"A\",\"room\":\"101\"}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -315,7 +315,7 @@ class DormFixApplicationTests {
 
         // cannot sign in, even with the right password
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + st[0] + "\",\"password\":\"secret1\"}"))
+                        .content("{\"email\":\"" + st[0] + "\",\"password\":\"secret-pass-1\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("deactivated")));
         // a wrong password still looks like any wrong password (the status is not revealed)
@@ -335,7 +335,7 @@ class DormFixApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON).content(editBody("A", "101", true)))
                 .andExpect(status().isOk());
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + st[0] + "\",\"password\":\"secret1\"}"))
+                        .content("{\"email\":\"" + st[0] + "\",\"password\":\"secret-pass-1\"}"))
                 .andExpect(status().isOk());
     }
 
@@ -694,5 +694,153 @@ class DormFixApplicationTests {
                 .andExpect(jsonPath("$[?(@.id==" + incident + ")]").isEmpty());
         mvc.perform(post("/api/known-problems/" + incident + "/same").header("Authorization", newStudent()[1]))
                 .andExpect(status().isNotFound());
+    }
+
+    // ---------- security: sign-in limits, password rules, sessions ----------
+
+    private static final String STUDENT_PASSWORD = "secret-pass-1";
+
+    /** Makes the request look like it comes from another address, so tests do not share the same counters. */
+    private static org.springframework.test.web.servlet.request.RequestPostProcessor from(String address) {
+        return request -> {
+            request.setRemoteAddr(address);
+            return request;
+        };
+    }
+
+    private org.springframework.test.web.servlet.ResultActions tryLogin(String email, String password, String address) throws Exception {
+        return mvc.perform(post("/api/auth/login").with(from(address)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"));
+    }
+
+    @Test
+    void repeatedWrongPasswordsBlockSigningInForAWhile() throws Exception {
+        String[] st = newStudent();
+        for (int i = 0; i < 5; i++) tryLogin(st[0], "wrong-password", "10.1.0.1").andExpect(status().isUnauthorized());
+        // blocked even with the right password
+        tryLogin(st[0], STUDENT_PASSWORD, "10.1.0.1").andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("try again")));
+        // a stranger's failures do not lock the owner out when they sign in from their own address
+        tryLogin(st[0], STUDENT_PASSWORD, "10.1.0.2").andExpect(status().isOk());
+    }
+
+    @Test
+    void unknownAccountsAreLimitedExactlyLikeKnownOnes() throws Exception {
+        for (int i = 0; i < 5; i++) tryLogin("nobody-here@sdu.edu.kz", "x", "10.1.0.3").andExpect(status().isUnauthorized());
+        tryLogin("nobody-here@sdu.edu.kz", "x", "10.1.0.3").andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void aSuccessfulSignInStartsAFreshCount() throws Exception {
+        String[] st = newStudent();
+        for (int i = 0; i < 3; i++) tryLogin(st[0], "wrong-password", "10.1.0.4").andExpect(status().isUnauthorized());
+        tryLogin(st[0], STUDENT_PASSWORD, "10.1.0.4").andExpect(status().isOk());
+        // 3 + 4 failures would be over the limit without the reset
+        for (int i = 0; i < 4; i++) tryLogin(st[0], "wrong-password", "10.1.0.4").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void oneAddressCannotTryManyAccounts() throws Exception {
+        for (int i = 0; i < 30; i++) tryLogin("nobody" + i + "@sdu.edu.kz", "x", "10.1.0.5").andExpect(status().isUnauthorized());
+        tryLogin("somebody-new@sdu.edu.kz", "x", "10.1.0.5").andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void sduPortalGuessingIsLimitedBeforeItReachesThePortal() throws Exception {
+        org.mockito.Mockito.when(sduPortal.login("250000001", "bad"))
+                .thenReturn(new kz.sdu.dormfix.auth.LoginOutcome.Failed());
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(post("/api/auth/sdu-login").with(from("10.1.0.6")).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"sduId\":\"250000001\",\"password\":\"bad\"}"))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(post("/api/auth/sdu-login").with(from("10.1.0.6")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sduId\":\"250000001\",\"password\":\"bad\"}"))
+                .andExpect(status().isTooManyRequests());
+        org.mockito.Mockito.verify(sduPortal, org.mockito.Mockito.times(5)).login("250000001", "bad");
+    }
+
+    @Test
+    void confirmationCodeGuessingIsLimited() throws Exception {
+        org.mockito.Mockito.when(sduPortal.verifyCode("pending-guess", "000000")).thenReturn(java.util.Optional.empty());
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(post("/api/auth/sdu-verify-code").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"pendingId\":\"pending-guess\",\"code\":\"000000\"}"))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(post("/api/auth/sdu-verify-code").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pendingId\":\"pending-guess\",\"code\":\"000000\"}"))
+                .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void passwordResetRequestsAreLimitedWithoutTellingTheCaller() throws Exception {
+        String[] st = newStudent();
+        long before = resetTokens.count();
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(post("/api/auth/forgot-password").with(from("10.1.0.7")).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"" + st[0] + "\"}"))
+                    .andExpect(status().isOk());   // always the same neutral answer
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(before + 3, resetTokens.count(), "only 3 reset links per e-mail and hour");
+    }
+
+    @Test
+    void weakPasswordsAreRefusedAtRegistration() throws Exception {
+        String[] weak = {"1234567", "12345678", "password123", "aaaaaaaaaa"};
+        for (String pw : weak) {
+            mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"fullName\":\"Weak\",\"email\":\"weak" + System.nanoTime() + "@sdu.edu.kz\","
+                                    + "\"password\":\"" + pw + "\",\"dorm\":\"A\",\"room\":\"1\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Strong\",\"email\":\"strong" + System.nanoTime() + "@sdu.edu.kz\","
+                                + "\"password\":\"Strong-pass-9\",\"dorm\":\"A\",\"room\":\"1\"}"))
+                .andExpect(status().isCreated());
+    }
+
+    private void giveResetToken(String email, String storedValue) {
+        kz.sdu.dormfix.domain.PasswordResetToken token = new kz.sdu.dormfix.domain.PasswordResetToken();
+        token.setToken(storedValue);
+        token.setUser(users.findByEmailIgnoreCase(email).orElseThrow());
+        token.setExpiresAt(java.time.Instant.now().plusSeconds(600));
+        resetTokens.save(token);
+    }
+
+    @Test
+    void resettingThePasswordSignsOutOldSessionsAndWorksOnce() throws Exception {
+        String[] st = newStudent();
+        giveResetToken(st[0], kz.sdu.dormfix.service.TokenHasher.sha256("known-reset-token-1"));
+        mvc.perform(get("/api/requests").header("Authorization", st[1])).andExpect(status().isOk());
+
+        // an easy password is refused and does not use up the link
+        mvc.perform(post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"known-reset-token-1\",\"newPassword\":\"12345678\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"known-reset-token-1\",\"newPassword\":\"Brand-new-pass-1\"}"))
+                .andExpect(status().isOk());
+
+        // the session opened before the reset no longer works, the new password does
+        mvc.perform(get("/api/requests").header("Authorization", st[1])).andExpect(status().isUnauthorized());
+        tryLogin(st[0], STUDENT_PASSWORD, "10.1.0.8").andExpect(status().isUnauthorized());
+        String fresh = json.readTree(tryLogin(st[0], "Brand-new-pass-1", "10.1.0.8").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get("token").asText();
+        mvc.perform(get("/api/requests").header("Authorization", "Bearer " + fresh)).andExpect(status().isOk());
+
+        // the link works only once
+        mvc.perform(post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"known-reset-token-1\",\"newPassword\":\"Another-pass-2\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void resetTokensAreStoredHashedSoAStoredValueCannotBeUsedAsALink() throws Exception {
+        String[] st = newStudent();
+        giveResetToken(st[0], "plain-text-token-in-the-database");   // what the database used to hold
+        mvc.perform(post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"plain-text-token-in-the-database\",\"newPassword\":\"Brand-new-pass-1\"}"))
+                .andExpect(status().isBadRequest());
     }
 }

@@ -30,9 +30,11 @@ export function AuthProvider({ children }) {
 
   const register = useCallback(async (data) => {
     const res = await api("/auth/register", { method: "POST", body: data });
+    // With e-mail confirmation switched on there is no session yet: a link was sent first.
+    if (res.status === "VERIFICATION_REQUIRED") return res;
     setToken(res.token);
     setUser(res.user);
-    return res.user;
+    return res;
   }, []);
 
   // SDU ID + пароль -> либо сразу успех, либо просит код с почты

@@ -1,5 +1,6 @@
 package kz.sdu.dormfix.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import kz.sdu.dormfix.config.AuthUser;
 import kz.sdu.dormfix.dto.Dtos.*;
@@ -19,19 +20,29 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public AuthResponse login(@Valid @RequestBody LoginRequest req) {
-        return auth.login(req);
+    public AuthResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
+        return auth.login(req, ClientIp.of(http));
     }
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public AuthResponse register(@Valid @RequestBody RegisterRequest req) {
-        return auth.register(req);
+    public RegisterResponse register(@Valid @RequestBody RegisterRequest req, HttpServletRequest http) {
+        return auth.register(req, ClientIp.of(http));
+    }
+
+    @PostMapping("/verify-email")
+    public void verifyEmail(@Valid @RequestBody VerifyEmailRequest req) {
+        auth.verifyEmail(req.token());
+    }
+
+    @PostMapping("/resend-verification")
+    public void resendVerification(@Valid @RequestBody ResendVerificationRequest req, HttpServletRequest http) {
+        auth.resendConfirmation(req.email(), ClientIp.of(http));
     }
 
     @PostMapping("/sdu-login")
-    public SduAuthResponse sduLogin(@Valid @RequestBody SduLoginRequest req) {
-        return auth.sduLogin(req);
+    public SduAuthResponse sduLogin(@Valid @RequestBody SduLoginRequest req, HttpServletRequest http) {
+        return auth.sduLogin(req, ClientIp.of(http));
     }
 
     @PostMapping("/sdu-verify-code")
@@ -40,8 +51,8 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password")
-    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest req) {
-        auth.forgotPassword(req.email());
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest req, HttpServletRequest http) {
+        auth.forgotPassword(req.email(), ClientIp.of(http));
     }
 
     @PostMapping("/reset-password")

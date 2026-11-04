@@ -226,6 +226,8 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 | `SPRING_MAIL_USERNAME` / `SPRING_MAIL_PASSWORD` | empty | SMTP login |
 | `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH` / `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE` | empty | Set both to `true` for most providers (Gmail, Office 365) |
 | `MAIL_FROM` | `no-reply@dormfix.local` | Sender address of the e-mails |
+| `EMAIL_VERIFICATION` | `auto` | Must new students confirm their e-mail before signing in? `auto` = only when SMTP is configured, `true` = always, `false` = never |
+| `app.security.login-max-attempts` | `5` | Wrong passwords per account and address before sign-in is blocked (`login-window-minutes`, default 15; `login-max-attempts-per-address`, default 30) |
 | `VITE_API_URL` (frontend) | empty | Backend URL if it's on another host |
 
 ### Password reset e-mails
@@ -272,6 +274,18 @@ Notes:
 - Another provider only changes host and port (`smtp.office365.com` / `587`, or your university's SMTP server).
 - If sending fails (wrong password, blocked port), the backend log shows `Could not send the password reset e-mail`
   with the reason; the user still sees the same neutral answer.
+
+### Sign-in security
+
+| Protection | How it works |
+|---|---|
+| **Password guessing** | After 5 wrong passwords for one account from one address, sign-in is blocked for 15 minutes (HTTP 429), even with the right password. Other addresses are not affected, so a stranger cannot lock an owner out. One address trying many accounts is stopped after 30 failures. Unknown e-mails are counted exactly like known ones. The same limits protect "Sign in with SDU ID" and the confirmation code. Counters live in memory, so they reset when the server restarts. |
+| **Passwords** | At least 8 characters; very common passwords (`password123`, `12345678`, ...) and passwords equal to the e-mail name are refused. Stored only as BCrypt hashes. |
+| **E-mail confirmation** | A new student gets a link by e-mail (valid 24 hours) and cannot sign in until it is opened. Registering again with an address nobody confirmed replaces that attempt, so a stranger cannot block someone's own address. With `EMAIL_VERIFICATION=auto` this turns on by itself once SMTP is configured. |
+| **Links** | Reset and confirmation links work once; only the SHA-256 hash of the token is stored in the database. Mail is limited to 3 per address and hour, silently. |
+| **Sessions** | Resetting the password signs out every session opened before it. Deactivating an account does the same. |
+
+Behind nginx the visitor's address is taken from `X-Real-IP` (only when the request really comes from the proxy). Do not expose the backend port directly on a public server.
 
 ### Password reset for "Sign in with SDU ID" accounts
 

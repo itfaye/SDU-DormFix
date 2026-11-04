@@ -56,6 +56,17 @@ public class User {
     @Column(name = "category", length = 30)
     private Set<Category> categories = new HashSet<>();
 
+    /**
+     * False for a self-registered student who has not yet opened the confirmation link; such an account cannot sign in.
+     * Accounts that existed before this check, office accounts and SDU ID accounts are confirmed.
+     */
+    @Column(nullable = false, columnDefinition = "boolean not null default true")
+    private boolean emailVerified = true;
+
+    /** Raised when the password is reset; tokens issued before that carry the old number and stop working. */
+    @Column(nullable = false, columnDefinition = "integer not null default 0")
+    private int tokenVersion = 0;
+
     /** A deactivated student can no longer sign in, but the request history is kept. */
     @Column(nullable = false, columnDefinition = "boolean not null default true")
     private boolean active = true;

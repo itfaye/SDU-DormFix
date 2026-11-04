@@ -30,8 +30,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith("Bearer ")) {
             jwtService.parse(header.substring(7)).ifPresent(user -> {
-                // A deactivated account is signed out on its next request.
-                if (users.existsByIdAndActiveFalse(user.id())) return;
+                // Deactivated accounts, deleted accounts and tokens from before a password reset are signed out.
+                var state = users.findAuthStateById(user.id());
+                if (state.isEmpty() || !Boolean.TRUE.equals(state.get().getActive())
+                        || state.get().getTokenVersion() == null || state.get().getTokenVersion() != user.tokenVersion()) return;
                 var auth = new UsernamePasswordAuthenticationToken(
                         user, null, List.of(new SimpleGrantedAuthority("ROLE_" + user.role().name())));
                 SecurityContextHolder.getContext().setAuthentication(auth);

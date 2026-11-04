@@ -50,7 +50,7 @@ export default function ResetPassword() {
             <>
               <ErrorBox error={error} />
               <label className="fbox"><span>New password</span>
-                <input type="password" required minLength={6} value={password}
+                <input type="password" required minLength={8} value={password}
                        onChange={(e) => setPassword(e.target.value)} autoFocus />
               </label>
               <button className="btn block" disabled={busy}>{busy ? "Saving…" : "Reset password"}</button>
