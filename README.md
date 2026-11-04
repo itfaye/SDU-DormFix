@@ -215,6 +215,7 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 | `SPRING_MAIL_USERNAME` / `SPRING_MAIL_PASSWORD` | empty | SMTP login |
 | `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH` / `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE` | empty | Set both to `true` for most providers (Gmail, Office 365) |
 | `MAIL_FROM` | `no-reply@dormfix.local` | Sender address of the e-mails |
+| `VITE_API_URL` (frontend) | empty | Backend URL if it's on another host |
 
 ### Password reset e-mails
 
@@ -233,7 +234,36 @@ MAIL_FROM=you@gmail.com mvn spring-boot:run
 ```
 
 With Docker Compose put the same variables into the `backend` service `environment:` block.
-| `VITE_API_URL` (frontend) | empty | Backend URL if it's on another host |
+
+### Password reset for "Sign in with SDU ID" accounts
+
+Students who sign in with their SDU ID are checked by the university portal (`my.sdu.edu.kz`, see
+`SduPortalAuthProvider`). DormFix never stores their SDU password, so **the password can only be reset at SDU**.
+
+What is implemented:
+
+- On the SDU ID sign-in screen, "Forgot your SDU password?" opens the **Reset your SDU password** screen
+  in the DormFix design: four steps and an "Open SDU password recovery" button that opens the official
+  form `https://my.sdu.edu.kz/passwForgot/` in a new tab. The student solves the CAPTCHA there and SDU
+  sends the e-mail.
+- "Forgot password?" for e-mail accounts skips SDU-ID accounts (they have no DormFix password) and points
+  them to the same screen.
+
+What is **not** possible without the university: resetting the password inside DormFix itself.
+The portal's recovery form is protected by a CAPTCHA (`captchaFilter.php`), has no public API, and
+`/.well-known/openid-configuration` and `/oauth/authorize` do not exist, so there is no OAuth2, OpenID
+Connect or SSO either. DormFix does not proxy the form or the CAPTCHA, because that would bypass the
+portal's bot protection.
+
+What the SDU IT department would have to provide for a fully integrated reset:
+
+1. an official password-recovery API (an endpoint that starts the reset and sends the e-mail), **or**
+2. OAuth2 / OpenID Connect / SSO access for sign-in and recovery, **or**
+3. a server-side CAPTCHA integration for third-party sites (a site key and a verification endpoint),
+   together with written permission for DormFix to use it.
+
+With any of these the backend can call SDU from a new `SduPortalAuthProvider` method and the
+"Reset your SDU password" screen can become a real in-app form.
 
 ## Ideas for the next iterations
 

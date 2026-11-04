@@ -18,7 +18,7 @@ const DEMO = {
 export default function Login() {
   const { login, register, sduLogin, sduVerifyCode } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState("login"); // login | register | sdu | sdu-code | forgot | forgot-sent
+  const [mode, setMode] = useState("login"); // login | register | sdu | sdu-code | sdu-forgot | forgot | forgot-sent
   const [role, setRole] = useState("STUDENT");
   const [form, setForm] = useState({ email: "", password: "", fullName: "", dorm: "", room: "" });
   const [sdu, setSdu] = useState({ sduId: "", password: "", code: "" });
@@ -102,6 +102,29 @@ export default function Login() {
                 <button type="button" className="linkbtn" onClick={backToSdu}>Back</button>
               </p>
             </>
+          ) : mode === "sdu-forgot" ? (
+            <>
+              <h1>Reset your SDU password</h1>
+              <p className="sub">
+                Your SDU ID password is kept by the university, so it is reset on the SDU portal.
+                It only takes a minute.
+              </p>
+              <ol className="next" style={{ marginBottom: 18 }}>
+                <li>Open the SDU recovery page<span>The button below opens my.sdu.edu.kz in a new tab.</span></li>
+                <li>Enter your SDU ID and the code from the picture<span>SDU uses it to check that you are a person.</span></li>
+                <li>Follow the steps SDU sends you<span>You will be asked to choose a new password.</span></li>
+                <li>Come back and sign in<span>Use your SDU ID and the new password.</span></li>
+              </ol>
+              <a className="btn block" href={SDU_RESET_URL} target="_blank" rel="noopener noreferrer"
+                 style={{ textDecoration: "none" }}>
+                <Icon name="link" />Open SDU password recovery
+              </a>
+              <p className="authswitch">
+                <button type="button" className="linkbtn" onClick={() => { setMode("sdu"); setError(""); }}>
+                  Back to SDU ID sign in
+                </button>
+              </p>
+            </>
           ) : mode === "forgot" || mode === "forgot-sent" ? (
             <>
               <h1>Reset your password</h1>
@@ -119,9 +142,9 @@ export default function Login() {
               )}
               <p className="authswitch">
                 Sign in with your SDU ID? Your password is kept by SDU, so{" "}
-                <a className="linkbtn" href={SDU_RESET_URL} target="_blank" rel="noopener noreferrer">
-                  reset it on the SDU portal
-                </a>.
+                <button type="button" className="linkbtn" onClick={() => { setMode("sdu-forgot"); setError(""); }}>
+                  reset it with SDU
+                </button>.
               </p>
               <p className="authswitch">
                 <button type="button" className="linkbtn" onClick={() => { setMode("login"); setError(""); }}>
@@ -164,9 +187,9 @@ export default function Login() {
                            autoComplete="current-password" />
                   </label>
                   <p className="authswitch" style={{ marginTop: -4 }}>
-                    <a className="linkbtn" href={SDU_RESET_URL} target="_blank" rel="noopener noreferrer">
+                    <button type="button" className="linkbtn" onClick={() => { setMode("sdu-forgot"); setError(""); }}>
                       Forgot your SDU password?
-                    </a>
+                    </button>
                   </p>
                 </>
               ) : (
