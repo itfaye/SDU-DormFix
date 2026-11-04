@@ -1,46 +1,66 @@
 import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import DormChat from "../components/DormChat.jsx";
 import Icon from "../components/Icon.jsx";
-import { PageHead } from "../components/ui.jsx";
+import { Chips, ErrorBox, PageHead } from "../components/ui.jsx";
 import { useAuth } from "../auth.jsx";
-import { useToast } from "../toast.jsx";
+import { useApi } from "../hooks.js";
 import { api } from "../api.js";
 import { ROLE, initials, pad } from "../constants.js";
 
-/** Shared dorm chat. New messages are fetched every 3 seconds with ?afterId=. */
-export default function Chat() {
+const DORM = "dorm"; // the key of the shared dorm chat in the list
+const OFFICE = "office"; // the key of a student's own conversation with the dormitory office
+
+const sameDay = (a, b) => a.toDateString() === b.toDateString();
+const hhmm = (iso) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const dayLabel = (d) => d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+/** "10:18" for today, "07 Oct" for older messages. */
+const listTime = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return sameDay(d, new Date()) ? hhmm(iso) : d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+};
+
+function useWide() {
+  const q = "(min-width: 821px)";
+  const [wide, setWide] = useState(() => window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const on = () => setWide(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return wide;
+}
+
+/** One private conversation between a student and the dormitory office. */
+function DirectThread({ studentId, onBack, onChanged }) {
   const { user } = useAuth();
-  const toast = useToast();
-  const [messages, setMessages] = useState([]);
+  const isAdmin = user.role === "ADMIN";
+  const path = studentId ? `/messages/thread?studentId=${studentId}` : "/messages/thread";
+  const thread = useApi(path, { interval: 3000 });
+  const requests = useApi("/requests");
   const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const lastId = useRef(null);
+  const [requestId, setRequestId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const box = useRef(null);
   const stick = useRef(true);
 
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      try {
-        const path = lastId.current ? `/chat?afterId=${lastId.current}` : "/chat";
-        const fresh = await api(path);
-        if (!alive || !fresh.length) return;
-        lastId.current = fresh[fresh.length - 1].id;
-        setMessages((prev) => {
-          const seen = new Set(prev.map((m) => m.id));
-          return [...prev, ...fresh.filter((m) => !seen.has(m.id))];
-        });
-      } catch {
-        /* keep polling */
-      }
-    };
-    load();
-    const t = setInterval(load, 3000);
-    return () => { alive = false; clearInterval(t); };
-  }, []);
+  const data = thread.data;
+  const msgs = data?.messages || [];
+  const owner = studentId ?? user.id;
+  const myRequests = (requests.data || []).filter((r) => r.reporterId === owner);
+  const title = isAdmin ? data?.studentName || "Student" : "Dormitory office";
+  const sub = isAdmin
+    ? `Student${data?.dorm ? ` · Dorm ${data.dorm} · Room ${data.room}` : ""}`
+    : "Dormitory administration";
+  const closed = data && data.active === false;
+  const lastMine = [...msgs].reverse().find((m) => m.senderRole === user.role);
 
   useEffect(() => {
     if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [messages]);
+  }, [msgs.length]);
 
   const onScroll = () => {
     const el = box.current;
@@ -49,56 +69,213 @@ export default function Chat() {
 
   const send = async () => {
     const value = text.trim();
-    if (!value || sending) return;
-    setSending(true);
+    if (!value || busy || closed) return;
+    setBusy(true);
+    setError("");
     try {
-      const m = await api("/chat", { method: "POST", body: { text: value } });
+      await api("/messages", {
+        method: "POST",
+        body: { studentId: studentId ?? null, text: value, requestId: requestId ? Number(requestId) : null },
+      });
       setText("");
+      setRequestId("");
       stick.current = true;
-      lastId.current = Math.max(lastId.current || 0, m.id);
-      setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
+      await thread.reload();
+      onChanged();
     } catch (e) {
-      toast(e.message);
+      setError(e.message);
     } finally {
-      setSending(false);
+      setBusy(false);
     }
   };
 
+  let prevDay = null;
   return (
     <>
-      <PageHead title="Dorm Chat" sub="One conversation for residents, maintenance staff and the dormitory office." />
-      <div className="card chat">
-        <div className="chat-h">
-          <div><h3>SDU Dormitory · Everyone</h3><span className="cs" style={{ margin: 0 }}>{messages.length} messages</span></div>
-          <span className="tag">You post as {ROLE[user.role]}</span>
+      <div className="chat-h">
+        <div className="dm-who">
+          <button type="button" className="msgr-back btn ghost sm" onClick={onBack} aria-label="Back to conversations">
+            <Icon name="back" />
+          </button>
+          <div className="ava">{initials(title)}</div>
+          <div><b>{title}</b><small>{sub}</small></div>
         </div>
-        <div className="msgs" ref={box} onScroll={onScroll} aria-live="polite">
-          {messages.length === 0 && <div className="empty" style={{ margin: "auto" }}><b>Say hello</b>Write the first message to your neighbours.</div>}
-          {messages.map((m) => {
-            const me = m.authorId === user.id;
-            const t = new Date(m.createdAt);
-            return (
-              <div key={m.id} className={`msg ${me ? "me" : ""}`}>
-                <div className="ava">{initials(m.authorName)}</div>
+        {isAdmin && data && (
+          <Link className="btn ghost sm" to={`/requests?q=${encodeURIComponent(data.studentName)}`}>View requests →</Link>
+        )}
+      </div>
+      <div className="msgs" ref={box} onScroll={onScroll} aria-live="polite">
+        <ErrorBox error={thread.error} />
+        {thread.loading && !data && <div className="loading">Loading…</div>}
+        {data && msgs.length === 0 && (
+          <div className="empty" style={{ margin: "auto" }}>
+            <b>{isAdmin ? "No messages yet" : "Write to the dormitory office"}</b>
+            {isAdmin ? "Start the conversation below." : "Ask about a repair or anything in the dormitory. You can link a request below."}
+          </div>
+        )}
+        {msgs.map((m) => {
+          const me = m.senderId === user.id;
+          const d = new Date(m.createdAt);
+          const showDay = !prevDay || !sameDay(prevDay, d);
+          prevDay = d;
+          return (
+            <div key={m.id} style={{ display: "contents" }}>
+              {showDay && <div className="dsep">{dayLabel(d)}</div>}
+              <div className={`msg ${me ? "me" : ""}`}>
+                <div className="ava">{initials(m.senderName)}</div>
                 <div className="bub">
-                  <div className="h">
-                    <b>{me ? "You" : m.authorName}</b>
-                    <span>{ROLE[m.authorRole]}{m.authorRoom ? ` · Room ${m.authorRoom}` : ""}</span>
-                  </div>
+                  <div className="h"><b>{me ? "You" : m.senderName}</b><span>{ROLE[m.senderRole]}</span></div>
+                  {m.requestId && (
+                    <Link className="mchip" to={`/requests/${m.requestId}`}>{m.requestNumber} · {m.requestTitle}</Link>
+                  )}
                   <div className="txt">{m.text}</div>
-                  <time>{pad(t.getHours())}:{pad(t.getMinutes())}</time>
+                  <time>{hhmm(m.createdAt)}</time>
                 </div>
               </div>
-            );
-          })}
-        </div>
-        <div className="compose">
-          <textarea value={text} maxLength={1000} placeholder="Write to your neighbours…" aria-label="Message"
-                    onChange={(e) => setText(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
-          <button className="btn" onClick={send} disabled={sending || !text.trim()}><Icon name="send" />Send</button>
-        </div>
+              {lastMine && lastMine.id === m.id && (
+                <div className="rc">{m.readAt ? `Read · ${hhmm(m.readAt)}` : "Sent"}</div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="dm-compose">
+        <ErrorBox error={error} />
+        {closed ? (
+          <p className="cs" style={{ margin: 0 }}>This student's account is deactivated, so messages can't be sent.</p>
+        ) : (
+          <>
+            <div className="dm-row">
+              <textarea value={text} maxLength={1000} aria-label="Message" placeholder={`Message ${title}`}
+                        onChange={(e) => setText(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+              <button className="btn" onClick={send} disabled={busy || !text.trim()}><Icon name="send" />Send</button>
+            </div>
+            <div className="dm-opts">
+              <label>Regarding request{" "}
+                <select value={requestId} onChange={(e) => setRequestId(e.target.value)} aria-label="Link a request">
+                  <option value="">None</option>
+                  {myRequests.map((r) => <option key={r.id} value={r.id}>{r.number} · {r.title}</option>)}
+                </select>
+              </label>
+              <span>Enter to send · Shift + Enter for a new line</span>
+            </div>
+          </>
+        )}
       </div>
     </>
   );
+}
+
+/** Students and administrators: a list of conversations next to the open one. */
+function Messenger() {
+  const { user } = useAuth();
+  const isAdmin = user.role === "ADMIN";
+  const wide = useWide();
+  const [params, setParams] = useSearchParams();
+  const conversations = useApi("/messages/conversations", { interval: 5000 });
+  const students = useApi(isAdmin ? "/admin/students" : null);
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState("all");
+
+  const rows = (conversations.data || []).map((c) => ({
+    key: isAdmin ? String(c.studentId) : OFFICE,
+    name: isAdmin ? c.studentName : "Dormitory office",
+    sub: isAdmin ? `Student · Dorm ${c.dorm} / ${c.room}` : "Dormitory administration",
+    preview: c.lastText
+      ? `${c.lastSenderRole === user.role ? "You: " : ""}${c.lastText}`
+      : isAdmin ? "No messages yet" : "Ask about a repair or anything in the dormitory",
+    time: listTime(c.lastAt),
+    unread: c.unread,
+    off: c.active === false,
+  }));
+  const dorm = {
+    key: DORM, name: "Dorm chat", sub: "Everyone in the dormitory",
+    preview: "Residents, maintenance staff and the dormitory office", time: "", unread: 0,
+  };
+
+  const totalUnread = rows.reduce((n, r) => n + r.unread, 0);
+  const needle = q.trim().toLowerCase();
+  const shown = [...rows, dorm].filter((r) =>
+    (filter === "all" || r.unread > 0) && (!needle || `${r.name} ${r.preview}`.toLowerCase().includes(needle)));
+
+  // On a wide screen something is always open; on a phone the list comes first.
+  const picked = params.get("c");
+  const selected = picked ?? (wide ? (isAdmin ? (rows[0]?.key ?? DORM) : OFFICE) : null);
+  const open = (key) => setParams(key ? { c: key } : {}, { replace: false });
+  const refresh = () => conversations.reload();
+
+  // Admins can also start a conversation with a student who has not written yet.
+  const known = new Set(rows.map((r) => r.key));
+  const newcomers = (students.data || []).filter((s) => s.active && !known.has(String(s.id)));
+
+  let main;
+  if (selected === DORM) {
+    main = <DormChat />;
+  } else if (selected) {
+    main = <DirectThread key={selected} studentId={isAdmin ? Number(selected) : null} onBack={() => open(null)} onChanged={refresh} />;
+  } else {
+    main = <div className="empty" style={{ margin: "auto" }}><b>Choose a conversation</b>Pick one from the list.</div>;
+  }
+
+  return (
+    <>
+      <PageHead title="Chat"
+                sub={isAdmin ? "Answer residents and keep an eye on the dorm chat." : "Stay in touch with your dorm maintenance team."} />
+      <div className="msgr" data-view={selected && !wide ? "chat" : "list"}>
+        <section className="card msgr-list" aria-label="Conversations">
+          <div className="msgr-top">
+            <h3>Conversations</h3>
+            <span className="cs" style={{ margin: 0 }}>{totalUnread} unread</span>
+          </div>
+          <input className="search" style={{ margin: 0 }} placeholder="Search conversations" value={q}
+                 onChange={(e) => setQ(e.target.value)} aria-label="Search conversations" />
+          <Chips options={{ all: `All (${rows.length + 1})`, unread: `Unread (${totalUnread})` }} value={filter} onChange={setFilter} />
+          <ErrorBox error={conversations.error} />
+          <div className="msgr-items">
+            {shown.map((r) => (
+              <button key={r.key} type="button" className="conv" aria-current={selected === r.key} onClick={() => open(r.key)}>
+                <div className="t"><span>{r.name}{r.off && <span className="pill off" style={{ marginLeft: 6 }}>Deactivated</span>}</span><time>{r.time}</time></div>
+                <div className="s">{r.sub}</div>
+                <div className="p">{r.preview}</div>
+                {r.unread > 0 && <span className="dot" aria-label={`${r.unread} unread`} />}
+              </button>
+            ))}
+            {shown.length === 0 && <p className="cs">No conversations match.</p>}
+          </div>
+          {isAdmin && newcomers.length > 0 && (
+            <select className="search" style={{ margin: 0 }} value="" aria-label="Start a conversation with a student"
+                    onChange={(e) => e.target.value && open(e.target.value)}>
+              <option value="">Message a student…</option>
+              {newcomers.map((s) => <option key={s.id} value={s.id}>{s.fullName} · Dorm {s.dorm} / {s.room}</option>)}
+            </select>
+          )}
+          <p className="cs" style={{ margin: 0 }}>
+            {isAdmin ? "Every administrator sees the same inbox." : "Only you and the dormitory office see this conversation."}
+          </p>
+        </section>
+        <section className="card chat msgr-main" aria-label="Conversation">
+          {selected === DORM && (
+            <button type="button" className="msgr-back btn ghost sm" style={{ margin: "8px 0 0 8px", alignSelf: "flex-start" }}
+                    onClick={() => open(null)}><Icon name="back" />Conversations</button>
+          )}
+          {main}
+        </section>
+      </div>
+    </>
+  );
+}
+
+export default function Chat() {
+  const { user } = useAuth();
+  // Workers only have the shared dorm chat; there is no private chat for them.
+  if (user.role === "WORKER") {
+    return (
+      <>
+        <PageHead title="Dorm Chat" sub="One conversation for residents, maintenance staff and the dormitory office." />
+        <div className="card chat"><DormChat /></div>
+      </>
+    );
+  }
+  return <Messenger />;
 }

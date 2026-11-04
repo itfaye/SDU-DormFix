@@ -55,6 +55,13 @@ public final class Mapper {
         return new ChatMessageDto(m.getId(), m.getText(), a.getId(), a.getFullName(), a.getRole(), room, m.getCreatedAt());
     }
 
+    public static DirectMessageDto direct(DirectMessage m) {
+        MaintenanceRequest r = m.getRequest();
+        return new DirectMessageDto(m.getId(), m.getText(), m.getSender().getId(), m.getSender().getFullName(),
+                m.getSender().getRole(), r == null ? null : r.getId(), r == null ? null : number(r),
+                r == null ? null : r.getTitle(), m.getCreatedAt(), m.getReadAt());
+    }
+
     public static NoticeDto notice(Notice n) {
         return new NoticeDto(n.getId(), n.getTitle(), n.getBody(), n.getCreatedAt());
     }

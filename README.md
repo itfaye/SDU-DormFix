@@ -89,6 +89,7 @@ The integration tests start the app on H2 and check sign-in, access rules, doubl
 - **Create a request** with category, title, description, room and priority.
 - **Book a specialist**: the system picks the worker for the category; the student chooses a day and a free hour. The database guarantees one slot can't be booked twice (unique constraint on worker + date + hour).
 - Follow the request, comment on it, **confirm the repair and rate** it (1–5 stars), or send it back with "Not fixed yet".
+- **Private chat with the dormitory office**: ask a question, optionally linked to one of your requests, and see when it was read. Unread messages show as a badge on "Chat".
 - Dashboard, notifications, profile.
 
 ### Maintenance worker
@@ -106,6 +107,7 @@ The integration tests start the app on H2 and check sign-in, access rules, doubl
 
 ### Everyone
 - **Dorm chat** shared by residents, workers and the dormitory office.
+- **Private chat** (students and administrators): every student has one conversation with the dormitory office, all administrators share one inbox with unread counters, messages can be linked to a request, and the sender sees "Sent" / "Read". Workers only use the shared dorm chat.
 - **Notifications** for bookings, status changes, comments and notices.
 
 ## Request workflow
@@ -161,6 +163,7 @@ Tables are created automatically by Hibernate (`ddl-auto: update`).
 | `request_updates` | comments and status history |
 | `incidents` | groups of related requests |
 | `chat_messages` | dorm chat |
+| `direct_messages` | private chat between a student and the dormitory office |
 | `notices` | campus notices |
 | `notifications` | personal notifications |
 
@@ -192,6 +195,10 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 | PUT | `/api/incidents/{id}/worker` | admin | Change the worker |
 | POST/DELETE | `/api/incidents/{id}/requests/{requestId}` | admin | Link / unlink a request |
 | GET/POST | `/api/chat?afterId=` | signed in | Dorm chat (client polls every 3 s) |
+| GET | `/api/messages/conversations` | student, admin | Your conversation (student) or the whole inbox (admin) with unread counts |
+| GET | `/api/messages/thread?studentId=` | student, admin | Open a conversation and mark the other side's messages as read (students always get their own) |
+| POST | `/api/messages` | student, admin | Send a message, optionally with `requestId` of the student's own request |
+| GET | `/api/messages/unread-count` | signed in | Unread private messages (badge) |
 | GET/POST | `/api/notices` | all / admin | Campus notices |
 | GET | `/api/notifications` | signed in | Personal notifications |
 | GET | `/api/notifications/unread-count` | signed in | Badge count |

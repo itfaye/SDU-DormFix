@@ -374,4 +374,184 @@ class DormFixApplicationTests {
         // untouched
         mvc.perform(get("/api/auth/me").header("Authorization", st[1])).andExpect(jsonPath("$.room").value("101"));
     }
+
+    // ---------- US29 Chat with Maintenance Team ----------
+
+    private String dmBody(String text) {
+        return "{\"text\":\"" + text + "\"}";
+    }
+
+    private String dmBody(long studentId, String text) {
+        return "{\"studentId\":" + studentId + ",\"text\":\"" + text + "\"}";
+    }
+
+    /** Creates a request for the given student and returns its id. */
+    private long newRequest(String studentToken) throws Exception {
+        String body = mvc.perform(post("/api/requests").header("Authorization", studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Radiator is cold\",\"category\":\"HEATING\",\"priority\":\"LOW\","
+                                + "\"dorm\":\"A\",\"room\":\"101\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(body).get("id").asLong();
+    }
+
+    @Test
+    void studentMessageReachesTheOfficeAndTheReplyComesBack() throws Exception {
+        String[] st = newStudent();
+        String admin = login("admin@sdu.edu.kz");
+        long id = Long.parseLong(st[2]);
+
+        // the student writes
+        mvc.perform(post("/api/messages").header("Authorization", st[1]).contentType(MediaType.APPLICATION_JSON)
+                        .content(dmBody("Hello, the radiator is cold")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.text").value("Hello, the radiator is cold"))
+                .andExpect(jsonPath("$.senderRole").value("STUDENT"));
+
+        // it appears in the administrators' inbox as unread
+        mvc.perform(get("/api/messages/conversations").header("Authorization", admin))
+                .andExpect(jsonPath("$[?(@.studentId==" + id + ")].unread").value(1))
+                .andExpect(jsonPath("$[?(@.studentId==" + id + ")].lastText").value("Hello, the radiator is cold"));
+        mvc.perform(get("/api/messages/unread-count").header("Authorization", admin))
+                .andExpect(jsonPath("$.count").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+
+        // opening the conversation shows the message and clears the counter
+        mvc.perform(get("/api/messages/thread").param("studentId", st[2]).header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.messages.length()").value(1))
+                .andExpect(jsonPath("$.messages[0].text").value("Hello, the radiator is cold"));
+        mvc.perform(get("/api/messages/conversations").header("Authorization", admin))
+                .andExpect(jsonPath("$[?(@.studentId==" + id + ")].unread").value(0));
+
+        // the administrator answers
+        mvc.perform(post("/api/messages").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(dmBody(id, "We will come tomorrow")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.senderRole").value("ADMIN"));
+
+        // the student sees one unread message, then opens the conversation: both messages are there
+        mvc.perform(get("/api/messages/unread-count").header("Authorization", st[1]))
+                .andExpect(jsonPath("$.count").value(1));
+        mvc.perform(get("/api/messages/conversations").header("Authorization", st[1]))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].unread").value(1));
+        mvc.perform(get("/api/messages/thread").header("Authorization", st[1]))
+                .andExpect(jsonPath("$.messages.length()").value(2))
+                .andExpect(jsonPath("$.messages[1].text").value("We will come tomorrow"))
+                // the student's own message was opened by the office, so it is marked as read
+                .andExpect(jsonPath("$.messages[0].readAt").isNotEmpty());
+        mvc.perform(get("/api/messages/unread-count").header("Authorization", st[1]))
+                .andExpect(jsonPath("$.count").value(0));
+    }
+
+    @Test
+    void emptyMessageIsNotSent() throws Exception {
+        String[] st = newStudent();
+        for (String empty : new String[]{"", "   "}) {
+            mvc.perform(post("/api/messages").header("Authorization", st[1]).contentType(MediaType.APPLICATION_JSON)
+                            .content(dmBody(empty)))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(get("/api/messages/thread").header("Authorization", st[1]))
+                .andExpect(jsonPath("$.messages.length()").value(0));
+    }
+
+    @Test
+    void conversationsStayPrivateAndOnlyStudentsAndAdminsUseThem() throws Exception {
+        String[] a = newStudent();
+        String[] b = newStudent();
+        mvc.perform(post("/api/messages").header("Authorization", a[1]).contentType(MediaType.APPLICATION_JSON)
+                        .content(dmBody("my private question")))
+                .andExpect(status().isCreated());
+
+        // another student gets only their own, empty conversation, even when asking for the other one
+        mvc.perform(get("/api/messages/thread").param("studentId", a[2]).header("Authorization", b[1]))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.studentId").value(Long.parseLong(b[2])))
+                .andExpect(jsonPath("$.messages.length()").value(0));
+        mvc.perform(post("/api/messages").header("Authorization", b[1]).contentType(MediaType.APPLICATION_JSON)
+                        .content(dmBody(Long.parseLong(a[2]), "intruder")))
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/messages/thread").header("Authorization", a[1]))
+                .andExpect(jsonPath("$.messages.length()").value(1));   // "intruder" went to b's own conversation
+        // a student's inbox is just that student
+        mvc.perform(get("/api/messages/conversations").header("Authorization", b[1]))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].studentId").value(Long.parseLong(b[2])));
+
+        // nobody signed in
+        mvc.perform(get("/api/messages/thread")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/messages").contentType(MediaType.APPLICATION_JSON).content(dmBody("hi")))
+                .andExpect(status().isUnauthorized());
+
+        // workers have no private messages
+        String worker = login("timur.abenov@sdu.edu.kz");
+        mvc.perform(get("/api/messages/thread").header("Authorization", worker)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/messages/conversations").header("Authorization", worker)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/messages").header("Authorization", worker).contentType(MediaType.APPLICATION_JSON)
+                        .content(dmBody(Long.parseLong(a[2]), "hi")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/messages/unread-count").header("Authorization", worker))
+                .andExpect(jsonPath("$.count").value(0));
+    }
+
+    @Test
+    void administratorMustNameAnExistingStudent() throws Exception {
+        String admin = login("admin@sdu.edu.kz");
+        mvc.perform(post("/api/messages").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(dmBody("to nobody")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/messages").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(dmBody(99999, "to nobody")))
+                .andExpect(status().isNotFound());
+        // a worker is not a student
+        String workerToken = login("timur.abenov@sdu.edu.kz");
+        String workerId = json.readTree(mvc.perform(get("/api/auth/me").header("Authorization", workerToken))
+                .andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(post("/api/messages").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(dmBody(Long.parseLong(workerId), "hello worker")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void messageCanBeLinkedToTheStudentsOwnRequestOnly() throws Exception {
+        String[] a = newStudent();
+        String[] b = newStudent();
+        long requestOfA = newRequest(a[1]);
+
+        // another student cannot link to it, and learns nothing about it
+        mvc.perform(post("/api/messages").header("Authorization", b[1]).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"about that\",\"requestId\":" + requestOfA + "}"))
+                .andExpect(status().isNotFound());
+
+        // the owner can, and the administrator sees the link in the conversation
+        mvc.perform(post("/api/messages").header("Authorization", a[1]).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"about my request\",\"requestId\":" + requestOfA + "}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.requestId").value(requestOfA))
+                .andExpect(jsonPath("$.requestNumber").value(org.hamcrest.Matchers.startsWith("#")))
+                .andExpect(jsonPath("$.requestTitle").value("Radiator is cold"));
+        mvc.perform(get("/api/messages/thread").param("studentId", a[2]).header("Authorization", login("admin@sdu.edu.kz")))
+                .andExpect(jsonPath("$.messages[0].requestId").value(requestOfA));
+
+        // cancelling the request keeps the message and drops only the link
+        mvc.perform(delete("/api/requests/" + requestOfA).header("Authorization", a[1])).andExpect(status().isNoContent());
+        mvc.perform(get("/api/messages/thread").header("Authorization", a[1]))
+                .andExpect(jsonPath("$.messages.length()").value(1))
+                .andExpect(jsonPath("$.messages[0].text").value("about my request"))
+                .andExpect(jsonPath("$.messages[0].requestId").doesNotExist());
+    }
+
+    @Test
+    void administratorCannotWriteToADeactivatedStudent() throws Exception {
+        String[] st = newStudent();
+        String admin = login("admin@sdu.edu.kz");
+        mvc.perform(put("/api/admin/students/" + st[2]).header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(editBody("A", "101", false)))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/messages").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(dmBody(Long.parseLong(st[2]), "are you there")))
+                .andExpect(status().isBadRequest());
+    }
 }

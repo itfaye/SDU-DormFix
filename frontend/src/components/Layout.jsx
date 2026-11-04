@@ -10,7 +10,7 @@ const NAV = {
     ["/requests/new", "Create Request", "plus"],
     ["/requests", "My Requests", "list"],
     ["/notifications", "Notifications", "bell"],
-    ["/chat", "Dorm Chat", "chat"],
+    ["/chat", "Chat", "chat"],
     ["/profile", "Profile", "user"],
   ],
   WORKER: [
@@ -28,7 +28,7 @@ const NAV = {
     ["/students", "Students", "users"],
     ["/statistics", "Statistics", "chart"],
     ["/notifications", "Notifications", "bell"],
-    ["/chat", "Dorm Chat", "chat"],
+    ["/chat", "Chat", "chat"],
   ],
 };
 
@@ -37,6 +37,9 @@ export default function Layout() {
   const navigate = useNavigate();
   const unread = useApi("/notifications/unread-count", { interval: 20000 });
   const count = unread.data?.count || 0;
+  // Unread private messages (students and administrators only; workers have none).
+  const chatUnread = useApi(user.role === "WORKER" ? null : "/messages/unread-count", { interval: 8000 });
+  const chatCount = chatUnread.data?.count || 0;
 
   const signOut = () => {
     logout();
@@ -48,6 +51,7 @@ export default function Layout() {
       <Icon name={icon} />
       {label}
       {to === "/notifications" && count > 0 && <span className="count">{count}</span>}
+      {to === "/chat" && chatCount > 0 && <span className="count">{chatCount}</span>}
     </NavLink>
   ));
 

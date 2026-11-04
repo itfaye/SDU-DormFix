@@ -4,6 +4,7 @@ import kz.sdu.dormfix.config.AuthUser;
 import kz.sdu.dormfix.domain.*;
 import kz.sdu.dormfix.dto.Dtos.*;
 import kz.sdu.dormfix.exception.ApiException;
+import kz.sdu.dormfix.repository.DirectMessageRepository;
 import kz.sdu.dormfix.repository.MaintenanceRequestRepository;
 import kz.sdu.dormfix.repository.NotificationRepository;
 import kz.sdu.dormfix.repository.RequestUpdateRepository;
@@ -26,16 +27,18 @@ public class RequestService {
     private final MaintenanceRequestRepository requests;
     private final RequestUpdateRepository updates;
     private final NotificationRepository notificationRepo;
+    private final DirectMessageRepository directMessages;
     private final UserService userService;
     private final NotificationService notifications;
     private final BookingRules rules;
 
     public RequestService(MaintenanceRequestRepository requests, RequestUpdateRepository updates,
-                          NotificationRepository notificationRepo, UserService userService,
+                          NotificationRepository notificationRepo, DirectMessageRepository directMessages, UserService userService,
                           NotificationService notifications, BookingRules rules) {
         this.requests = requests;
         this.updates = updates;
         this.notificationRepo = notificationRepo;
+        this.directMessages = directMessages;
         this.userService = userService;
         this.notifications = notifications;
         this.rules = rules;
@@ -223,6 +226,7 @@ public class RequestService {
         }
         if (r.getIncident() != null) r.getIncident().getRequests().remove(r);
         notificationRepo.deleteByRequestId(r.getId());
+        directMessages.detachRequest(r.getId());
         requests.delete(r);
     }
 

@@ -134,6 +134,22 @@ public final class Dtos {
 
     // ---------- chat, notices, notifications ----------
 
+    /** A private message to the dormitory office. Students send to their own conversation (studentId is ignored). */
+    public record SendDirectMessage(
+            Long studentId,
+            @NotBlank @Size(max = 1000) String text,
+            Long requestId) {}
+
+    public record DirectMessageDto(Long id, String text, Long senderId, String senderName, Role senderRole,
+                                   Long requestId, String requestNumber, String requestTitle,
+                                   Instant createdAt, Instant readAt) {}
+
+    public record ThreadDto(Long studentId, String studentName, String dorm, String room, boolean active,
+                            List<DirectMessageDto> messages) {}
+
+    public record ConversationDto(Long studentId, String studentName, String dorm, String room, boolean active,
+                                  String lastText, Role lastSenderRole, Instant lastAt, long unread) {}
+
     public record SendMessage(@NotBlank @Size(max = 1000) String text) {}
 
     public record ChatMessageDto(Long id, String text, Long authorId, String authorName,
