@@ -1136,4 +1136,35 @@ class DormFixApplicationTests {
                         .content(String.format(profile, "")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.phone").value(org.hamcrest.Matchers.nullValue()));
     }
+
+    @Test
+    void studentCanSendACompletedRepairBackAndOthersCannot() throws Exception {
+        String maya = login("maya.chen@sdu.edu.kz");
+        String timur = login("timur.abenov@sdu.edu.kz");
+        long worker = 0;
+        for (JsonNode c : json.readTree(mvc.perform(get("/api/categories").header("Authorization", maya))
+                .andReturn().getResponse().getContentAsString())) {
+            if (c.get("id").asText().equals("PLUMBING")) worker = c.get("worker").get("id").asLong();
+        }
+        String body = "{\"title\":\"Tap still drips\",\"category\":\"PLUMBING\",\"priority\":\"LOW\",\"dorm\":\"A\","
+                + "\"room\":\"214\",\"workerId\":" + worker + ",\"visitDate\":\""
+                + LocalDate.now(ZoneId.of("Asia/Almaty")).plusDays(11) + "\",\"visitHour\":10}";
+        long id = json.readTree(mvc.perform(post("/api/requests").header("Authorization", maya)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+
+        mvc.perform(patch("/api/requests/" + id + "/status").header("Authorization", timur)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"IN_PROGRESS\"}")).andExpect(status().isOk());
+        mvc.perform(patch("/api/requests/" + id + "/status").header("Authorization", timur)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"COMPLETED\",\"note\":\"Changed the washer\"}"))
+                .andExpect(status().isOk());
+
+        // another student cannot even see it, so it cannot reopen it
+        mvc.perform(patch("/api/requests/" + id + "/status").header("Authorization", login("lina.park@sdu.edu.kz"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"IN_PROGRESS\"}")).andExpect(status().isNotFound());
+        // the owner can: "Not fixed yet"
+        mvc.perform(patch("/api/requests/" + id + "/status").header("Authorization", maya)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"IN_PROGRESS\",\"note\":\"Still dripping\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+    }
 }

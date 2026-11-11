@@ -3,9 +3,9 @@
 
 | | |
 |---|---|
-| **Version** | 1.0 |
-| **Date** | October 21, 2026 |
-| **Status** | Draft for review |
+| **Version** | 1.1 |
+| **Date** | November 12, 2026 |
+| **Status** | Updated to match the implemented system |
 | **Course project** | 15 weeks, development weeks 6–15 |
 
 ---
@@ -42,7 +42,9 @@ SDU DormFix covers the full life of a maintenance request:
 
 The system also provides notifications, request history, filtering, duplicate grouping, maintenance statistics, account management and a chat between students and the maintenance team.
 
-**Out of scope for version 1.0:** login with SDU ID or the my.sdu.edu.kz portal, native mobile apps, integration with university systems, and payments.
+**Out of scope for version 1.1:** native mobile apps, changing or resetting an SDU ID password inside DormFix (the SDU portal protects that with a CAPTCHA, so students are sent to the portal), integration with other university systems, and payments.
+
+**Added since version 1.0:** sign-in with the student’s SDU ID through the university portal, e-mail confirmation of new accounts, a CSV export of requests and students, worker availability, a private chat between a student and the dormitory office, and a phone number in the profile.
 
 ### 1.3 Definitions
 
@@ -80,16 +82,17 @@ flowchart LR
     W[Worker] -->|executes tasks| APP
     APP --> DB[(Database)]
     APP --> FS[(Photo storage)]
-    APP -->|password reset| MAIL[Email service]
+    APP -->|confirmation and password reset| MAIL[Email service]
+    APP -->|checks SDU ID sign-in| PORTAL[SDU portal<br/>my.sdu.edu.kz]
 ```
 
 ### 2.2 User classes
 
 | Role | Description | Main goals |
 |---|---|---|
-| Student | Dormitory resident; creates an account through self-registration | Report problems, follow progress, confirm and rate repairs |
-| Dormitory administrator | Dormitory staff; account created by the system | Review, prioritize and assign requests; manage workers and students; view statistics |
-| Worker | Maintenance specialist; account created by an administrator | See assigned tasks, update status, document completed work |
+| Student | Dormitory resident; signs in with an SDU ID or creates an account through self-registration | Report problems, follow progress, confirm and rate repairs |
+| Dormitory administrator | Dormitory staff; account created by the system. An administrator sees the requests of all dormitories | Review, prioritize and assign requests; manage workers and students; answer student messages; view and export statistics |
+| Worker | Maintenance specialist; account created by an administrator, signs in only with e-mail and password | See assigned tasks, update status, describe completed work and attach a photo of the result |
 
 ### 2.3 Operating environment
 
@@ -99,7 +102,7 @@ flowchart LR
 
 ### 2.4 Design and implementation constraints
 
-- Users authenticate with email and password. SDU ID login is out of scope for version 1.0.
+- Users authenticate with e-mail and password. Students may also sign in with their SDU ID: DormFix passes the ID and password to the SDU portal and never stores the SDU password. Administrators and workers never use the SDU portal.
 - Only students can self-register. Worker accounts are created by administrators, and administrator accounts by the system.
 - The interface follows the Figma design system (section 6).
 - The interface language is English.
@@ -109,7 +112,8 @@ flowchart LR
 
 - Each student lives in one dormitory and room and enters them at registration.
 - The list of dormitories and specializations is known before launch.
-- An email service is available for password reset.
+- An e-mail service (SMTP) is available for account confirmation and password reset.
+- The SDU portal is reachable for SDU ID sign-in. When it is not, students can still use e-mail and password.
 - Week 6 starts on October 19, 2026. All sprint dates depend on this.
 
 ---
@@ -135,7 +139,7 @@ Each requirement traces back to a user story (US) in the workbook. The acceptanc
 The system shall create a Student account from full name, email, password, dormitory and room, and log the student in.
 
 - **Precondition:** Student is on the registration page.
-- **Constraints:** Email must be valid and unique; password must have at least 8 characters; self-registration creates only the Student role. SDU ID login is out of scope for this version.
+- **Constraints:** Email must be valid and unique; password must have at least 8 characters; self-registration creates only the Student role and accepts only `@sdu.edu.kz` addresses. A password from a list of very common ones is refused, with the message next to the password field. The account is activated when the student opens the confirmation link sent by e-mail (valid for 24 hours); an unconfirmed registration of the same address can be started again.
 - **Acceptance tests:** `US1QATest`
 
 #### FR-AUTH-02 Student Login
@@ -147,7 +151,9 @@ The system shall create a Student account from full name, email, password, dormi
 The system shall authenticate the student by email and password, start a session and open the student dashboard, and allow the student to log out.
 
 - **Precondition:** A registered student is on the login page.
-- **Constraints:** Passwords are stored only as secure hashes; error messages must not reveal whether an email is registered. SDU ID login is out of scope for this version.
+- **Constraints:** Passwords are stored only as secure hashes; error messages must not reveal whether an email is registered.
+- **SDU ID:** the student may instead enter the SDU ID and portal password. DormFix checks them on the SDU portal and creates the student’s DormFix account on the first successful sign-in. The portal password is not stored.
+- **Attempt limits:** five failed attempts per account and address within 15 minutes, and 30 per address, block further attempts for that period (NFR-SEC-09).
 - **Acceptance tests:** `US2QATest`
 
 #### FR-AUTH-03 Administrator Login
@@ -159,7 +165,7 @@ The system shall authenticate the student by email and password, start a session
 The system shall authenticate administrator email and password and open the administrator dashboard. Administrator accounts are created by the system, not by self-registration.
 
 - **Precondition:** An administrator account exists and the administrator is on the login page.
-- **Constraints:** Passwords are stored only as secure hashes; error messages must not reveal whether an email is registered. SDU ID login is out of scope for this version.
+- **Constraints:** Passwords are stored only as secure hashes; error messages must not reveal whether an email is registered. Administrators cannot sign in through the SDU portal.
 - **Acceptance tests:** `US3QATest`
 
 #### FR-AUTH-04 Worker Login
@@ -171,7 +177,7 @@ The system shall authenticate administrator email and password and open the admi
 The system shall authenticate worker email and password and open the worker dashboard.
 
 - **Precondition:** Administrator has created the worker account.
-- **Constraints:** Passwords are stored only as secure hashes; error messages must not reveal whether an email is registered. SDU ID login is out of scope for this version.
+- **Constraints:** Passwords are stored only as secure hashes; error messages must not reveal whether an email is registered. Workers cannot sign in through the SDU portal.
 - **Acceptance tests:** `US12QATest`
 
 #### FR-AUTH-05 Password Reset
@@ -183,7 +189,8 @@ The system shall authenticate worker email and password and open the worker dash
 The system shall send a one-time reset link to the registered email and let the user set a new password.
 
 - **Precondition:** A registered user is on the Forgot password page.
-- **Constraints:** The reset link works once and expires after 30 minutes; the response is the same whether or not the email is registered.
+- **Constraints:** The reset link works once and expires after 30 minutes; the response is the same whether or not the email is registered. Only a hash of the link token is stored, and a successful reset ends all other sessions of the user.
+- **SDU ID accounts:** the password of an SDU ID account belongs to the SDU portal. DormFix does not send a link for it; the page explains where to reset it (the SDU portal asks for a CAPTCHA, which DormFix does not pass on).
 - **Acceptance tests:** `US27QATest`
 
 ### 3.2 Student profile
@@ -199,6 +206,18 @@ The system shall display the full name, email, dormitory and room entered at reg
 
 - **Precondition:** Student is logged in.
 - **Acceptance tests:** `US4QATest`
+
+#### FR-PROF-02 Phone Number and Password
+
+**Source:** Audit follow-up (not a numbered user story) · **Actor:** Student, Worker, Administrator · **Priority:** Medium · **Sprint:** 5
+
+> As a user, I want to give a phone number and change my own password so that the worker can reach me and my account stays safe.
+
+The system shall let a student store an optional phone number, show it to the worker assigned to the student’s request and to administrators, and let any user with an e-mail account change the password after giving the current one.
+
+- **Precondition:** The user is logged in.
+- **Constraints:** A phone number has 7–20 characters (digits, spaces, `+`, `(`, `)`, `-`). After a password change the other sessions of the user end and the new password follows the same rules as at registration. SDU ID accounts change their password on the SDU portal. Wrong current passwords count towards the attempt limit.
+- **Acceptance tests:** `DormFixApplicationTests` (tests on phone number and change password in `DormFixApplicationTests`)
 
 ### 3.3 Maintenance requests (student)
 
@@ -234,6 +253,7 @@ The system shall offer the available issue categories and store the selected cat
 The system shall upload an image, display its preview and link it to the correct request.
 
 - **Precondition:** Student is creating a request.
+- **Constraints:** JPG, PNG, WEBP or GIF, up to 10 MB each and up to 5 photos per request. The file type is checked from the file content, not from its name (NFR-SEC-07).
 - **Acceptance tests:** `US7QATest`
 
 #### FR-REQ-04 View Request Status
@@ -267,6 +287,7 @@ The system shall list the student’s previous requests with their dates and fin
 The system shall link the student to an existing active common-area issue without creating a duplicate request.
 
 - **Precondition:** A matching active common-area issue exists.
+- **Decision (open issue 3):** an administrator groups related requests into an *incident*. Students see the open incidents on the dashboard under *Known problems in your dorm* and press *I have this problem too*. The system counts each student once per incident and does not create a new request.
 - **Acceptance tests:** `US26QATest`
 
 ### 3.4 Request management (administrator)
@@ -361,6 +382,7 @@ The system shall allow the assigned worker to change the status from Assigned to
 The system shall allow the assigned worker to change an In Progress task to Completed.
 
 - **Precondition:** The request is In Progress.
+- **Constraints:** The worker must write a short repair summary and may attach photos of the result. The summary and photos are stored as a comment (FR-WRK-05). The worker can use *Contact student* to jump to the comment box, and sees the student’s phone number when one is given.
 - **Acceptance tests:** `US17QATest`
 
 #### FR-WRK-05 Add Work Comment
@@ -369,7 +391,7 @@ The system shall allow the assigned worker to change an In Progress task to Comp
 
 > As a worker, I want to add a work comment so that I can explain what was repaired or replaced.
 
-The system shall store a non-empty work comment with the worker’s identity and timestamp.
+The system shall store a non-empty work comment with the worker’s identity and timestamp. A comment can carry photos.
 
 - **Precondition:** Worker has access to a task.
 - **Acceptance tests:** `US21QATest`
@@ -394,7 +416,7 @@ The system shall allow the request owner to confirm a completed repair and chang
 
 > As a student, I want to rate completed work so that service quality can be evaluated.
 
-The system shall accept a rating from 1 to 5 for the student’s own Confirmed request.
+The system shall accept a rating from 1 to 5 for the student’s own Confirmed request, with an optional written comment of up to 500 characters. The comment is shown to the worker and administrators with the request.
 
 - **Precondition:** The student has confirmed the request.
 - **Acceptance tests:** `US20QATest`
@@ -433,7 +455,10 @@ The system shall notify the assigned worker when a new assignment is saved and l
 
 > As a dormitory administrator, I want to create worker accounts with specializations so that requests can be assigned correctly.
 
-The system shall create and update worker accounts (name, email, temporary password, specialization, availability); workers cannot self-register.
+The system shall create and update worker accounts (name, email, temporary password, specialization, categories, availability); workers cannot self-register.
+
+- **Availability:** an administrator can mark a worker *not available* (holiday, sick leave). Students no longer see that worker when they book a visit; the administrator can still assign requests by hand.
+- **Account:** an administrator can deactivate and reactivate a worker and issue a new temporary password. The worker’s sessions end at once and the request history is kept.
 
 - **Precondition:** Administrator is on Worker Management.
 - **Acceptance tests:** `US11QATest`
@@ -461,6 +486,19 @@ The system shall list student accounts with dormitory, room and request count; u
 The system shall calculate request counts, common issue categories and average repair time from stored request data.
 
 - **Precondition:** Request data exists.
+- **Constraints:** The period is 1 to 365 days (default 7). The counts by category and by status each add up to the number of submitted requests, and the average repair time uses resolved requests only.
+- **Acceptance tests:** `US25QATest`
+
+#### FR-ANL-02 Export to CSV
+
+**Source:** Audit follow-up (not a numbered user story) · **Actor:** Dormitory Administrator · **Priority:** Medium · **Sprint:** 5
+
+> As a dormitory administrator, I want to download requests and students as a CSV file so that I can report to the dormitory office in a spreadsheet.
+
+The system shall export the requests of a chosen period (in days) and the student directory as CSV files that open correctly in Excel.
+
+- **Precondition:** The administrator is on *Statistics* (requests) or *Students* (students).
+- **Constraints:** UTF-8 with a byte-order mark; one row per request or student; text that a spreadsheet could read as a formula (starting with `=`, `+`, `-` or `@`) is stored as plain text. Only administrators can download.
 - **Acceptance tests:** `US25QATest`
 
 ### 3.10 Chat
@@ -475,6 +513,7 @@ The system shall calculate request counts, common issue categories and average r
 The system shall deliver text messages between the student and the dormitory administration, optionally linked to a request, and show unread counts on both sides.
 
 - **Precondition:** Student is logged in.
+- **Decision (open issue 6):** each student has one private conversation with the dormitory office. All administrators share one inbox, and the sender sees *Sent* or *Read*. Workers do not take part in the private chat; they use the shared dorm chat together with residents and administrators.
 - **Acceptance tests:** `US29QATest`
 
 ---
@@ -503,11 +542,11 @@ stateDiagram-v2
 | Completed | Confirmed | Request owner | FR-FB-01 |
 | Completed | In Progress | Request owner (“Still needs work”) | FR-FB-01 |
 
-The “Still needs work” path comes from the Figma *Confirm completion* modal. It is not yet covered by a test scenario (see section 10).
+A student who books a visit with an available worker creates the request directly in the status Assigned. The “Still needs work” path comes from the Figma *Confirm completion* modal and is covered by an automated test (`DormFixApplicationTests`). Each status in the history carries its date, which the student sees on the progress timeline.
 
-**Priority levels:** Low, Medium, High, Emergency (FR-ADM-02).
+**Priority levels:** Low, Medium, High, Urgent (FR-ADM-02).
 
-**Categories:** at least Plumbing, Electricity, Internet / Wi-Fi and Other. The Figma screens also show Heating and Furniture.
+**Categories:** Plumbing, Electricity, Wi-Fi, Furniture, Heating, Cleaning, Doors & locks and Other.
 
 ---
 
@@ -523,7 +562,11 @@ The “Still needs work” path comes from the Figma *Confirm completion* modal.
 | NFR-SEC-04 | Login and password-reset errors do not reveal whether an email is registered. |
 | NFR-SEC-05 | Password-reset links work once and expire after 30 minutes. |
 | NFR-SEC-06 | Deactivated accounts cannot log in. Their data and request history are kept. |
-| NFR-SEC-07 | Uploaded files are accepted only as JPG or PNG, up to 5 MB each. |
+| NFR-SEC-07 | Uploaded files are accepted only as JPG, PNG, WEBP or GIF (checked by file content), up to 10 MB each. Uploaded files are served so that a browser never runs them as a page. |
+| NFR-SEC-08 | Passwords have at least 8 characters and are not on a list of common passwords. Reset and confirmation links are stored only as hashes. |
+| NFR-SEC-09 | Sign-in is limited to five failed attempts per account and address in 15 minutes and 30 per address; e-mails for reset and confirmation are limited per address and per hour. |
+| NFR-SEC-10 | A password change, a reset, a deactivation and a new temporary password end the user’s earlier sessions. |
+| NFR-SEC-11 | The web server sends Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, Referrer-Policy and Permissions-Policy headers, and HSTS over HTTPS. |
 
 ### 5.2 Performance
 
@@ -542,15 +585,19 @@ The “Still needs work” path comes from the Figma *Confirm completion* modal.
 | NFR-UX-03 | Form errors appear next to the field they refer to. |
 | NFR-UX-04 | Text contrast meets WCAG 2.1 AA. |
 | NFR-UX-05 | Status and priority are shown with text labels, not with color alone. |
+| NFR-UX-06 | The user can choose a light or dark theme, or follow the device setting. Both themes keep the contrast of NFR-UX-04. |
+| NFR-UX-07 | On a phone, tables turn into cards with a label above each value. |
 
 ### 5.4 Reliability and maintainability
 
 | ID | Requirement |
 |---|---|
 | NFR-REL-01 | A failed operation leaves stored data unchanged. |
-| NFR-REL-02 | Status transitions and role permissions are covered by automated tests. |
+| NFR-REL-02 | Status transitions and role permissions are covered by automated tests (backend integration tests and frontend unit and component tests). |
 | NFR-REL-03 | Every change reaches `main` through a reviewed pull request with passing CI. |
 | NFR-REL-04 | The database can be seeded with demo data using one command. |
+| NFR-REL-05 | Continuous integration runs the backend tests, the frontend tests and build, and the Docker image build on every pull request and on `main`. |
+| NFR-REL-06 | A new version starts on an existing PostgreSQL database: new columns have defaults and old rows keep working. |
 
 ---
 
@@ -604,17 +651,19 @@ erDiagram
 
 | Entity | Key attributes |
 |---|---|
-| User | id, full name, email (unique), password hash, role (Student / Worker / Administrator), room (students), specialization and availability (workers), active flag |
+| User | id, full name, email (unique), password hash, role (Student / Worker / Administrator), SDU ID flag, dormitory and room and phone (students), specialization, categories and availability (workers), active flag, session version |
 | Dormitory / Room | id, name / number or shared-area name |
-| Request | id, title, description, category, room, priority, status, author, assigned worker, incident, created and updated timestamps |
+| Request | id, title, description, category, room, priority, status, author, assigned worker, visit date and hour, incident, rating and rating comment, created, updated and completed timestamps |
 | Photo | id, request, uploader, file reference, kind (problem / result) |
-| StatusHistory | request, from status, to status, actor, comment, timestamp |
+| StatusHistory | request, from status, to status (dated step of the timeline), actor, comment, timestamp |
 | Comment | request, author, text, timestamp |
 | Rating | request, score 1–5, optional feedback |
 | Incident | id, title, shared location, assigned specialist |
+| IncidentReport | incident, student (one row per student), timestamp |
 | Notification | user, request, text, read flag, timestamp |
-| Message | sender, recipient or conversation, optional request, text, read flag, timestamp |
+| Message | sender, recipient or conversation, optional request, text, read flag, timestamp (private chat between a student and the office; the dorm chat is stored separately) |
 | PasswordResetToken | user, token hash, expiry, used flag |
+| EmailVerificationToken | user, token hash, expiry, used flag |
 
 ---
 
@@ -626,7 +675,7 @@ erDiagram
 | 2 | 8–9 | Oct 19 – Nov 1, 2026 | Full repair path New → Completed; workers; assignment (MVP) | US9, US10, US11, US12, US13, US14, US15, US16, US17 | 26 |
 | 3 | 10–11 | Nov 2 – Nov 15, 2026 | Notifications, confirmation, rating, filters, history, password reset | US18, US19, US20, US21, US22, US23, US24, US27 | 25 |
 | 4 | 12–13 | Nov 16 – Nov 29 , 2026 | Statistics, incidents, student management, chat; responsive pass | US25, US26, US28, US29 | 21 |
-| 5 | 14–15 | Nov 30 – Dec 13, 2026 | Testing, bug fixing, deployment, final defense | — | — |
+| 5 | 14–15 | Nov 30 – Dec 13, 2026 | Testing, bug fixing, audit follow-up (security, worker management, CSV export), deployment, final defense | — | — |
 | **Total** | | | | **29** | **98** |
 
 The detailed tasks for each sprint are on the *Sprint Plan* and *Sprint Backlog* sheets of the workbook.
@@ -637,7 +686,7 @@ The detailed tasks for each sprint are on the *Sprint Plan* and *Sprint Backlog*
 
 | US | User story | Requirement | Actor | Figma screen | Sprint | QA test |
 |---|---|---|---|---|---|---|
-| US1 | Student Registration | FR-AUTH-01 | Student | Sign-up (to be designed) · Login | 1 | `US1QATest` |
+| US1 | Student Registration | FR-AUTH-01 | Student | Sign-up · Login | 1 | `US1QATest` |
 | US2 | Student Login | FR-AUTH-02 | Student | Login – Student tab · Sign-in error state | 1 | `US2QATest` |
 | US3 | Administrator Login | FR-AUTH-03 | Dormitory Administrator | Login – Administrator tab | 1 | `US3QATest` |
 | US4 | View and Edit Profile and Room | FR-PROF-01 | Student | Student · Profile | 1 | `US4QATest` |
@@ -663,23 +712,28 @@ The detailed tasks for each sprint are on the *Sprint Plan* and *Sprint Backlog*
 | US24 | Worker Notification | FR-NOT-02 | Worker | Worker · Dashboard (badge) | 3 | `US24QATest` |
 | US25 | View Statistics | FR-ANL-01 | Dormitory Administrator | Administrator · Statistics · Dashboard | 4 | `US25QATest` |
 | US26 | Report Same Existing Problem | FR-REQ-06 | Student | Administrator · Incidents · Group reports into incident modal | 4 | `US26QATest` |
-| US27 | Password Reset | FR-AUTH-05 | All roles | Login · Forgot password (to be designed) | 3 | `US27QATest` |
+| US27 | Password Reset | FR-AUTH-05 | All roles | Login · Forgot password | 3 | `US27QATest` |
 | US28 | Manage Students | FR-USR-02 | Dormitory Administrator | Administrator · Students · Edit student account modal | 4 | `US28QATest` |
 | US29 | Chat with Maintenance Team | FR-CHAT-01 | Student | Student · Chat | 4 | `US29QATest` |
+| — | Phone number and password | FR-PROF-02 | All roles | Student · Profile | 5 | `DormFixApplicationTests` |
+| — | Export to CSV | FR-ANL-02 | Dormitory Administrator | Administrator · Statistics · Students | 5 | `US25QATest` |
 
 ---
 
 ## 10. Open issues
 
-| # | Issue | Impact | Proposed resolution |
+| # | Issue | Impact | Status |
 |---|---|---|---|
-| 1 | Figma has no Sign-up screen. The login page shows “Continue with SDU account” and says that access is provided by SDU. | FR-AUTH-01 | Design a Sign-up screen, hide the SDU button and add a “Create account” link (Sprint 1). |
-| 2 | Figma has no Forgot password screen. | FR-AUTH-05 | Design it before Sprint 3. |
-| 3 | Incidents are grouped by the administrator in Figma, but US26 describes a student marking “I have this problem too”. | FR-REQ-06 | Choose one approach before Sprint 4 and update US26. |
-| 4 | “Still needs work” (Completed → In Progress) appears in Figma but has no test scenario. | Section 4 | Add an alternative scenario to `US19QATest`. |
-| 5 | Worker notifications have no dedicated screen. | FR-NOT-02 | Show a badge on the Worker Dashboard. |
-| 6 | Chat participants on the staff side (administrator only, or workers too) are not defined. | FR-CHAT-01 | Decide before Sprint 4. |
-| 7 | The technology stack and hosting are not recorded yet. | Section 2.3 | Add them to the README in Sprint 1. |
+| 1 | Figma has no Sign-up screen. | FR-AUTH-01 | **Closed.** The login page has a *Create account* mode with e-mail confirmation, and *Continue with SDU account* signs students in through the SDU portal. |
+| 2 | Figma has no Forgot password screen. | FR-AUTH-05 | **Closed.** The screen follows the login design; SDU ID accounts are pointed to the SDU portal. |
+| 3 | Incidents are grouped by the administrator in Figma, but US26 describes a student marking “I have this problem too”. | FR-REQ-06 | **Closed.** Both are kept: the administrator groups requests, and students press *I have the same problem* on an open incident (see FR-REQ-06: *I have this problem too*). |
+| 4 | “Still needs work” (Completed → In Progress) has no test scenario. | Section 4 | **Closed.** Covered by an automated test. |
+| 5 | Worker notifications have no dedicated screen. | FR-NOT-02 | **Closed.** A badge on the Worker Dashboard and the Notifications page. |
+| 6 | Chat participants on the staff side are not defined. | FR-CHAT-01 | **Closed.** Administrators answer the private chat; workers use the shared dorm chat only. |
+| 7 | The technology stack and hosting are not recorded. | Section 2.3 | **Closed.** Recorded in the README: Java 17, Spring Boot 3, PostgreSQL, React 18 with Vite, Docker Compose. |
+| 8 | The SDU portal protects its password reset with a CAPTCHA, so DormFix cannot reset an SDU ID password for the student. | FR-AUTH-05 | **Open.** Needs an agreement with SDU IT (an official API or an OAuth sign-in). Until then DormFix links to the portal. |
+| 9 | Real e-mail delivery depends on the SMTP account the team configures. | FR-AUTH-01, FR-AUTH-05 | **Open.** To be confirmed on the deployed environment in Sprint 5. |
+| 10 | Deployment and the final test run are planned for Sprint 5. | Section 8 | **Open.** |
 
 ---
 
@@ -688,3 +742,4 @@ The detailed tasks for each sprint are on the *Sprint Plan* and *Sprint Backlog*
 | Version | Date | Changes |
 |---|---|---|
 | 1.0 | 2026-10-21 | First version, based on 29 user stories, the Figma design and the sprint plan |
+| 1.1 | 2026-11-12 | Brought in line with the implemented system: SDU ID sign-in, e-mail confirmation, sign-in limits and security headers, 10 MB photos (JPG, PNG, WEBP, GIF), worker completion summary and photo, rating comment, worker availability and account management, phone number and password change, CSV export, private chat rules, the US26 approach, light and dark themes. Closed open issues 1–7 and added 8–10. |

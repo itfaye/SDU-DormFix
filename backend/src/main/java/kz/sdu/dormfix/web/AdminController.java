@@ -60,6 +60,14 @@ public class AdminController {
         return service.createWorker(dto);
     }
 
+    @GetMapping("/students/export")
+    public ResponseEntity<byte[]> exportStudents() {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"dormfix-students.csv\"")
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .body(service.exportStudentsCsv().getBytes(StandardCharsets.UTF_8));
+    }
+
     @GetMapping("/stats/export")
     public ResponseEntity<byte[]> export(@RequestParam(defaultValue = "30") int days) {
         byte[] body = service.exportCsv(days).getBytes(StandardCharsets.UTF_8);

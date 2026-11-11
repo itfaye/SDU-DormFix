@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Empty, ErrorBox, FieldError, Loading, Modal, PageHead, Stat } from "../../components/ui.jsx";
-import { api } from "../../api.js";
+import { api, download } from "../../api.js";
+import Icon from "../../components/Icon.jsx";
 import { Pager, usePager } from "../../components/Pager.jsx";
 import { useApi } from "../../hooks.js";
 import { useToast } from "../../toast.jsx";
@@ -101,6 +102,7 @@ export default function Students() {
   const deactivated = all.length - activeOnes.length;
 
   const pager = usePager(list, `${q}|${dormFilter}|${status}`);
+  const exportCsv = () => download("/admin/students/export", "dormfix-students.csv").catch((e) => toast(e.message));
   if (loading) return <Loading />;
 
   const saved = (message) => {
@@ -111,7 +113,8 @@ export default function Students() {
 
   return (
     <>
-      <PageHead title="Students" sub="Resident accounts, room assignments and request history." />
+      <PageHead title="Students" sub="Resident accounts, room assignments and request history."
+                action={<button className="btn sec" onClick={exportCsv}><Icon name="download" />Export CSV</button>} />
       <ErrorBox error={error} />
       <div className="stack">
         <div className="grid4">

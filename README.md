@@ -79,7 +79,17 @@ cd backend
 mvn test
 ```
 
-The integration tests start the app on H2 and check sign-in, access rules, double-booking protection and the status workflow.
+The integration tests start the app on H2 and check sign-in, access rules, double-booking protection, the status workflow, the statistics (`US25QATest`) and the CSV exports.
+
+Frontend unit and component tests (Vitest, React Testing Library, jsdom):
+
+```bash
+cd frontend
+npm test          # one run, as in CI
+npm run test:watch
+```
+
+They cover the API client (errors, field errors, sign-out on an expired token), formatting helpers, the theme, pagination and the shared modal and error components.
 
 ---
 
@@ -212,6 +222,7 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 | GET | `/api/admin/stats?days=` | admin | Statistics |
 | GET | `/api/admin/stats/export?days=` | admin | CSV report |
 | GET | `/api/admin/students` | admin | Student directory |
+| GET | `/api/admin/students/export` | admin | Student directory as CSV |
 | GET | `/api/admin/workers` | admin | Every worker with e-mail, availability and account status |
 | PUT | `/api/admin/workers/{id}` | admin | Edit a worker (name, specialty, categories, `available`, `active`) |
 | POST | `/api/admin/workers/{id}/reset-password` | admin | New temporary password, the worker's sessions end |
@@ -287,7 +298,7 @@ Notes:
 | Job | What it does |
 |---|---|
 | Backend tests | `mvn test` on Java 17 (the tests use the in-memory H2 database, nothing else is needed) |
-| Frontend build | `npm ci` and `npm run build` on Node 20 |
+| Frontend tests and build | `npm ci`, `npm test` and `npm run build` on Node 20 |
 | Docker images build | `docker compose config` and `docker compose build` |
 
 Changes should reach `main` through a pull request (a template with a checklist is in `.github/pull_request_template.md`).

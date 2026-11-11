@@ -226,7 +226,24 @@ public class AdminService {
         return d.isPresent() ? d.getAsDouble() : null;
     }
 
-    private static String csv(String v) {
-        return "\"" + (v == null ? "" : v.replace("\"", "\"\"")) + "\"";
+    /** Student directory as CSV (same columns as the Students page). */
+    public String exportStudentsCsv() {
+        StringBuilder sb = new StringBuilder("\uFEFF");
+        sb.append("Name,E-mail,Dorm,Room,Active requests,All requests,Account\r\n");
+        students().forEach(s -> sb.append(String.join(",",
+                csv(s.fullName()), csv(s.email()), csv(s.dorm()), csv(s.room()),
+                String.valueOf(s.activeRequests()), String.valueOf(s.totalRequests()),
+                csv(s.active() ? "Active" : "Deactivated"))).append("\r\n"));
+        return sb.toString();
+    }
+
+    /**
+     * Quotes a CSV cell. Text that a spreadsheet would read as a formula (starts with = + - @ or a control
+     * character) gets a leading apostrophe, so a request titled "=HYPERLINK(...)" stays plain text in Excel.
+     */
+    static String csv(String v) {
+        String s = v == null ? "" : v;
+        if (!s.isEmpty() && "=+-@\t\r".indexOf(s.charAt(0)) >= 0) s = "'" + s;
+        return "\"" + s.replace("\"", "\"\"") + "\"";
     }
 }
