@@ -75,7 +75,7 @@ public class IncidentService {
             if (status == IncidentStatus.IN_PROGRESS && (r.getStatus() == RequestStatus.NEW || r.getStatus() == RequestStatus.ASSIGNED)) {
                 r.setStatus(RequestStatus.IN_PROGRESS);
                 r.touch();
-                requestService.addUpdate(r, admin, UpdateType.STATUS, "Work started on " + inc.getCode() + ".");
+                requestService.addStatusUpdate(r, admin, "Work started on " + inc.getCode() + ".", RequestStatus.IN_PROGRESS);
                 notifications.notify(r.getReporter(), "Repair started",
                         inc.getCode() + ": " + inc.getTitle() + " is being fixed.", r.getId());
             }
@@ -84,7 +84,7 @@ public class IncidentService {
                 r.setCompletedAt(now);
                 r.touch();
                 requestService.addUpdate(r, admin, UpdateType.STATUS,
-                        "Fixed as part of " + inc.getCode() + ". Please check and confirm.");
+                        "Fixed as part of " + inc.getCode() + ". Please check and confirm.", null, RequestStatus.COMPLETED);
                 notifications.notify(r.getReporter(), "Your repair is complete",
                         inc.getCode() + " was resolved. Check your room and confirm.", r.getId());
             }
@@ -151,12 +151,13 @@ public class IncidentService {
         }
         r.setIncident(inc);
         moveToWorker(r, inc.getWorker());
-        if (r.getStatus() == RequestStatus.NEW) r.setStatus(RequestStatus.ASSIGNED);
+        boolean becameAssigned = r.getStatus() == RequestStatus.NEW;
+        if (becameAssigned) r.setStatus(RequestStatus.ASSIGNED);
         r.touch();
         inc.getRequests().add(r);
         requestService.addUpdate(r, admin, UpdateType.STATUS,
                 "Linked to " + inc.getCode() + " (" + inc.getTitle() + "). "
-                        + inc.getWorker().getFullName() + " is handling the shared cause.");
+                        + inc.getWorker().getFullName() + " is handling the shared cause.", null, becameAssigned ? RequestStatus.ASSIGNED : null);
         notifications.notify(r.getReporter(), "Your report was grouped",
                 "Several students reported the same problem. " + inc.getCode() + ": " + inc.getTitle() + ".", r.getId());
     }

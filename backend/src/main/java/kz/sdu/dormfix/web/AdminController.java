@@ -39,6 +39,21 @@ public class AdminController {
         return service.updateStudent(id, dto);
     }
 
+    @GetMapping("/workers")
+    public List<WorkerAdminDto> workers() {
+        return service.workersForAdmin();
+    }
+
+    @PutMapping("/workers/{id}")
+    public WorkerAdminDto updateWorker(@PathVariable Long id, @Valid @RequestBody UpdateWorkerRequest dto) {
+        return service.updateWorker(id, dto);
+    }
+
+    @PostMapping("/workers/{id}/reset-password")
+    public NewWorkerDto resetWorkerPassword(@PathVariable Long id) {
+        return service.resetWorkerPassword(id);
+    }
+
     @PostMapping("/workers")
     @ResponseStatus(HttpStatus.CREATED)
     public NewWorkerDto createWorker(@Valid @RequestBody CreateWorkerRequest dto) {

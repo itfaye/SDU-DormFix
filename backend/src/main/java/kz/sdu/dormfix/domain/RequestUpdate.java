@@ -42,6 +42,11 @@ public class RequestUpdate {
     @Column(name = "url", length = 300)
     private List<String> photoUrls = new ArrayList<>();
 
+    /** For a status change: the status the request moved to. Drives the dated progress timeline. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private RequestStatus toStatus;
+
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 }

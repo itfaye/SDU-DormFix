@@ -30,10 +30,15 @@ public final class Dtos {
     public record ProfileUpdate(
             @NotBlank @Size(max = 100) String fullName,
             @Size(max = 10) String dorm,
-            @Size(max = 20) String room) {}
+            @Size(max = 20) String room,
+            @Size(max = 20) @Pattern(regexp = "^$|^[+0-9 ()-]{7,20}$", message = "enter a valid phone number, for example +7 701 555 0214") String phone) {}
 
     public record UserDto(Long id, String fullName, String email, Role role,
-                          String dorm, String room, String specialty, Set<Category> categories) {}
+                          String dorm, String room, String specialty, Set<Category> categories, String phone) {}
+
+    public record ChangePasswordRequest(
+            @NotBlank String currentPassword,
+            @NotBlank @Size(min = 8, max = 100, message = "use at least 8 characters") String newPassword) {}
 
     public record AuthResponse(String token, UserDto user) {}
 
@@ -58,11 +63,22 @@ public final class Dtos {
 
     public record NewWorkerDto(UserDto user, String tempPassword) {}
 
+    /** Everything the administrator edits about a worker. */
+    public record UpdateWorkerRequest(
+            @NotBlank @Size(max = 100) String fullName,
+            @NotBlank @Size(max = 60) String specialty,
+            @NotEmpty Set<Category> categories,
+            @NotNull Boolean available,
+            @NotNull Boolean active) {}
+
+    public record WorkerAdminDto(Long id, String fullName, String email, String specialty, Set<Category> categories,
+                                 boolean available, boolean active) {}
+
     public record ForgotPasswordRequest(@NotBlank @Email String email) {}
 
     public record ResetPasswordRequest(@NotBlank String token, @NotBlank @Size(min = 8, max = 100, message = "use at least 8 characters") String newPassword) {}
 
-    public record WorkerDto(Long id, String fullName, String specialty, Set<Category> categories) {}
+    public record WorkerDto(Long id, String fullName, String specialty, Set<Category> categories, boolean available) {}
 
     public record CategoryDto(Category id, String name, WorkerDto worker) {}
 
@@ -102,11 +118,13 @@ public final class Dtos {
                              WorkerDto worker, LocalDate visitDate, Integer visitHour,
                              Long incidentId, String incidentCode, Integer rating,
                              Instant createdAt, Instant updatedAt, Instant completedAt,
-                             List<String> photoUrls) {}
+                             List<String> photoUrls,
+                             String ratingFeedback, String reporterPhone) {}
 
-    public record StatusChange(@NotNull RequestStatus status) {}
+    /** {@code note} (and photos) describe the work: required when a worker marks a task completed, optional otherwise. */
+    public record StatusChange(@NotNull RequestStatus status, @Size(max = 1000) String note, List<String> photoUrls) {}
 
-    public record Confirm(@Min(1) @Max(5) int rating) {}
+    public record Confirm(@Min(1) @Max(5) int rating, @Size(max = 500) String feedback) {}
 
     public record Assignment(
             @NotNull Long workerId,
@@ -118,7 +136,7 @@ public final class Dtos {
 
     public record UpdateDto(Long id, String text, UpdateType type,
                             Long authorId, String authorName, Role authorRole, Instant createdAt,
-                            List<String> photoUrls) {}
+                            List<String> photoUrls, RequestStatus toStatus) {}
 
     // ---------- incidents ----------
 

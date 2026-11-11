@@ -60,6 +60,12 @@ public class AuthController {
         auth.resetPassword(req.token(), req.newPassword());
     }
 
+    @PostMapping("/change-password")
+    public AuthResponse changePassword(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody ChangePasswordRequest req,
+                                       HttpServletRequest http) {
+        return auth.changePassword(me, req, ClientIp.of(http));
+    }
+
     @GetMapping("/me")
     public UserDto me(@AuthenticationPrincipal AuthUser me) {
         return auth.me(me);

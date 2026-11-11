@@ -56,6 +56,41 @@ public class AdminService {
         return new NewWorkerDto(Mapper.user(u), tempPassword);
     }
 
+    @Transactional(readOnly = true)
+    public List<WorkerAdminDto> workersForAdmin() {
+        return userService.workers().stream().map(AdminService::workerAdmin).toList();
+    }
+
+    private static WorkerAdminDto workerAdmin(User w) {
+        return new WorkerAdminDto(w.getId(), w.getFullName(), w.getEmail(), w.getSpecialty(), w.getCategories(),
+                w.isAvailable(), w.isActive());
+    }
+
+    /**
+     * Edits a worker: name, specialization, categories, availability for booking and whether the account may sign in.
+     * Deactivating keeps the worker's request history; open requests stay assigned until the administrator moves them.
+     */
+    @Transactional
+    public WorkerAdminDto updateWorker(Long id, UpdateWorkerRequest dto) {
+        User w = userService.getWorker(id);
+        w.setFullName(dto.fullName().trim());
+        w.setSpecialty(dto.specialty().trim());
+        w.setCategories(new HashSet<>(dto.categories()));
+        w.setAvailable(dto.available());
+        w.setActive(dto.active());
+        return workerAdmin(w);
+    }
+
+    /** A new temporary password for a worker who lost theirs; every session they had is closed. */
+    @Transactional
+    public NewWorkerDto resetWorkerPassword(Long id) {
+        User w = userService.getWorker(id);
+        String tempPassword = UUID.randomUUID().toString().substring(0, 10);
+        w.setPasswordHash(encoder.encode(tempPassword));
+        w.setTokenVersion(w.getTokenVersion() + 1);
+        return new NewWorkerDto(Mapper.user(w), tempPassword);
+    }
+
     public StatsDto stats(int days) {
         days = Math.max(1, Math.min(days, 365));
         LocalDate firstDay = rules.today().minusDays(days - 1L);
@@ -144,7 +179,7 @@ public class AdminService {
         List<MaintenanceRequest> booked = requests.findByVisitDateBetween(from, to);
         int capacity = BookingRules.HOURS.size();
         List<WorkerSchedule> result = new ArrayList<>();
-        for (User w : userService.workers()) {
+        for (User w : userService.workers().stream().filter(User::isActive).toList()) {
             List<DayLoad> loads = new ArrayList<>();
             for (int i = 0; i < days; i++) {
                 LocalDate d = from.plusDays(i);

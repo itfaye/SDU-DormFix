@@ -208,6 +208,30 @@ public class AuthService {
         t.setUsed(true);
     }
 
+    /**
+     * Changes the signed-in user's own password. Answers 400 (not 401) for a wrong current password, because the
+     * website signs a user out on 401. Every other session is closed; the caller gets a fresh token to stay signed in.
+     */
+    public AuthResponse changePassword(AuthUser me, ChangePasswordRequest req, String address) {
+        User u = userService.get(me.id());
+        if (u.getSduId() != null) {
+            throw ApiException.badRequest("Your password is kept by SDU. Change it on the SDU portal.");
+        }
+        guard.checkSignIn("password", String.valueOf(u.getId()), address);
+        if (!encoder.matches(req.currentPassword(), u.getPasswordHash())) {
+            guard.signInFailed("password", String.valueOf(u.getId()), address);
+            throw ApiException.badRequest("The current password is not correct").forField("currentPassword");
+        }
+        guard.signInSucceeded("password", String.valueOf(u.getId()), address);
+        PasswordPolicy.check(req.newPassword(), u.getEmail(), "newPassword");
+        if (req.newPassword().equals(req.currentPassword())) {
+            throw ApiException.badRequest("Choose a password different from the current one").forField("newPassword");
+        }
+        u.setPasswordHash(encoder.encode(req.newPassword()));
+        u.setTokenVersion(u.getTokenVersion() + 1);
+        return new AuthResponse(jwt.createToken(u), Mapper.user(u));
+    }
+
     @Transactional(readOnly = true)
     public UserDto me(AuthUser me) {
         return Mapper.user(userService.get(me.id()));
@@ -216,6 +240,7 @@ public class AuthService {
     public UserDto updateProfile(AuthUser me, ProfileUpdate dto) {
         User u = userService.get(me.id());
         u.setFullName(dto.fullName().trim());
+        u.setPhone(dto.phone() == null || dto.phone().isBlank() ? null : dto.phone().trim());
         if (u.getRole() == Role.STUDENT) {
             if (dto.dorm() == null || dto.dorm().isBlank() || dto.room() == null || dto.room().isBlank()) {
                 throw ApiException.badRequest("Dorm and room are required for students");

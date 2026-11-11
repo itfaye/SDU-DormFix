@@ -73,6 +73,10 @@ public class MaintenanceRequest {
     /** 1-5 stars, set when the student confirms the repair. */
     private Integer rating;
 
+    /** What the student wrote when rating the repair (optional). */
+    @Column(length = 500)
+    private String ratingFeedback;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "request_photos", joinColumns = @JoinColumn(name = "request_id"))
     @OrderColumn(name = "position")

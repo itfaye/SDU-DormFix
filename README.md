@@ -88,20 +88,21 @@ The integration tests start the app on H2 and check sign-in, access rules, doubl
 ### Student
 - **Create a request** with category, title, description, room and priority.
 - **Book a specialist**: the system picks the worker for the category; the student chooses a day and a free hour. The database guarantees one slot can't be booked twice (unique constraint on worker + date + hour).
-- Follow the request, comment on it, **confirm the repair and rate** it (1–5 stars), or send it back with "Not fixed yet".
+- Follow the request on a **dated progress timeline**, comment on it, **confirm the repair and rate** it (1–5 stars, with an optional written comment), or send it back with "Not fixed yet" and say what is still wrong.
 - **Private chat with the dormitory office**: ask a question, optionally linked to one of your requests, and see when it was read. Unread messages show as a badge on "Chat".
 - **"I have this problem too"**: unresolved problems (incidents) of your dormitory are listed on the dashboard and on Create Request. One click links you to the problem instead of sending a duplicate request, and you get its updates.
-- Dashboard, notifications, profile.
+- Profile: name, dorm, room, an optional **phone number** (the assigned worker sees it) and **change password** (other devices are signed out).
+- Dashboard, notifications.
 
 ### Maintenance worker
 - Dashboard with today's visits and bookings for the week.
-- Assigned tasks: **Start work → Mark completed**.
+- Assigned tasks: **Start work → Mark completed**. Completing needs a **repair summary** and may carry a **photo of the result**; both appear in the request's comments. **Contact student** jumps to the comment box.
 
 ### Dormitory administrator
 - Dashboard: key numbers, requests by category and status, unassigned and urgent reports.
 - **All requests**: search, filters, assign or reschedule a worker, change priority or status, delete.
 - **Incidents**: group reports that share one cause (e.g. a Wi‑Fi outage on a floor). Resolving the incident completes every linked report and notifies the students.
-- **Workers & schedule**: booked slots per worker per day, performance and ratings.
+- **Workers & schedule**: booked slots per worker per day, performance and ratings. **Edit a worker**: name, specialty, categories, *available for booking* (holiday, sick leave: students no longer see them, you can still assign by hand), deactivate or reactivate the account, and issue a **new temporary password**.
 - **Students**: resident directory with request history.
 - **Statistics**: requests per day, resolution rate, average repair time, worker performance, **CSV export**.
 - **Campus notices** shown on student dashboards and sent as notifications.
@@ -178,7 +179,8 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 | POST | `/api/auth/login` | all | Sign in, returns a JWT |
 | POST | `/api/auth/register` | all | Student self-registration |
 | GET | `/api/auth/me` | signed in | Current user |
-| PUT | `/api/auth/profile` | signed in | Update name, dorm, room |
+| PUT | `/api/auth/profile` | signed in | Update name, dorm, room, phone |
+| POST | `/api/auth/change-password` | signed in | Change your own password (returns a new token; other sessions end) |
 | GET | `/api/categories` | signed in | Categories with their worker |
 | GET | `/api/workers` | signed in | Maintenance team |
 | GET | `/api/workers/{id}/slots?date=` | signed in | Booked hours of a worker on a day |
@@ -186,8 +188,8 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 | GET | `/api/requests` | signed in | Own (student), assigned (worker) or all (admin) |
 | POST | `/api/requests` | student, admin | Create a request, optionally with a booking |
 | GET | `/api/requests/{id}` | involved | Request details |
-| PATCH | `/api/requests/{id}/status` | involved | Change status (see workflow rules) |
-| POST | `/api/requests/{id}/confirm` | student | Confirm with a 1–5 rating |
+| PATCH | `/api/requests/{id}/status` | involved | Change status (see workflow rules); body may carry `note` and `photoUrls`, a worker **must** give a `note` when completing |
+| POST | `/api/requests/{id}/confirm` | student | Confirm with a 1–5 `rating` and an optional `feedback` (max 500 characters) |
 | PUT | `/api/requests/{id}/assignment` | admin | Assign worker, time, priority |
 | DELETE | `/api/requests/{id}` | student, admin | Cancel / delete |
 | GET/POST | `/api/requests/{id}/updates` | involved | Comments and history |
@@ -210,6 +212,9 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 | GET | `/api/admin/stats?days=` | admin | Statistics |
 | GET | `/api/admin/stats/export?days=` | admin | CSV report |
 | GET | `/api/admin/students` | admin | Student directory |
+| GET | `/api/admin/workers` | admin | Every worker with e-mail, availability and account status |
+| PUT | `/api/admin/workers/{id}` | admin | Edit a worker (name, specialty, categories, `available`, `active`) |
+| POST | `/api/admin/workers/{id}/reset-password` | admin | New temporary password, the worker's sessions end |
 
 ## Configuration
 

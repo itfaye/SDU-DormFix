@@ -40,13 +40,13 @@ public class RequestController {
     @PatchMapping("/{id}/status")
     public RequestDto changeStatus(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
                                    @Valid @RequestBody StatusChange dto) {
-        return service.changeStatus(me, id, dto.status());
+        return service.changeStatus(me, id, dto.status(), dto.note(), dto.photoUrls());
     }
 
     @PostMapping("/{id}/confirm")
     public RequestDto confirm(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
                               @Valid @RequestBody Confirm dto) {
-        return service.confirm(me, id, dto.rating());
+        return service.confirm(me, id, dto.rating(), dto.feedback());
     }
 
     @PutMapping("/{id}/assignment")

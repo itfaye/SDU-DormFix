@@ -67,6 +67,14 @@ public class User {
     @Column(nullable = false, columnDefinition = "integer not null default 0")
     private int tokenVersion = 0;
 
+    /** Optional contact number; the assigned worker and the administrators see it on the request. */
+    @Column(length = 20)
+    private String phone;
+
+    /** Workers only: false = not offered for booking (holiday, sick leave); administrators can still assign manually. */
+    @Column(nullable = false, columnDefinition = "boolean not null default true")
+    private boolean available = true;
+
     /** A deactivated student can no longer sign in, but the request history is kept. */
     @Column(nullable = false, columnDefinition = "boolean not null default true")
     private boolean active = true;

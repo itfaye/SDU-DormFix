@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import Icon from "../components/Icon.jsx";
 import {
-  BackButton, ErrorBox, Loading, PageHead, PriorityLabel, Segmented, SlotPicker, StatusLabel,
+  BackButton, ErrorBox, FieldError, Loading, Modal, PageHead, PriorityLabel, Segmented, SlotPicker, StatusLabel,
 } from "../components/ui.jsx";
 import { useAuth } from "../auth.jsx";
 import { useApi } from "../hooks.js";
@@ -24,7 +24,10 @@ export default function RequestDetails() {
   const [comment, setComment] = useState("");
   const [commentPhotos, setCommentPhotos] = useState([]);
   const [rating, setRating] = useState(0);
+  const [feedback, setFeedback] = useState(""); // the student's words with the rating, or why it is not fixed
+  const [completing, setCompleting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const commentRef = useRef(null);
 
   if (req.loading) return <Loading />;
   if (req.error || !req.data) {
@@ -54,11 +57,35 @@ export default function RequestDetails() {
     }
   };
 
-  const setStatus = (status, message) =>
-    run(() => api(`/requests/${id}/status`, { method: "PATCH", body: { status } }), message);
+  const setStatus = (status, message, extra = {}) =>
+    run(() => api(`/requests/${id}/status`, { method: "PATCH", body: { status, ...extra } }), message);
 
   const confirm = () =>
-    run(() => api(`/requests/${id}/confirm`, { method: "POST", body: { rating } }), "Repair confirmed. Thank you!");
+    run(() => api(`/requests/${id}/confirm`, { method: "POST", body: { rating, feedback } }), "Repair confirmed. Thank you!");
+
+  // The worker says what was done (and may attach a photo) before the task is closed.
+  const complete = async (note, photoUrls) => {
+    const d = await api(`/requests/${id}/status`, { method: "PATCH", body: { status: "COMPLETED", note, photoUrls } });
+    req.setData(d);
+    await updates.reload();
+    setCompleting(false);
+    toast("Marked completed. The student will be asked to confirm");
+  };
+
+  const contactStudent = () => {
+    commentRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    commentRef.current?.focus();
+  };
+
+  // One dated step of the progress timeline: the day the request moved to that status.
+  const stepDate = (s, i) => {
+    if (i > step) return "Pending";
+    if (s === "NEW") return fmtTime(r.createdAt);
+    const u = (updates.data || []).find((x) => x.toStatus === s);
+    if (u) return fmtTime(u.createdAt);
+    if (s === "COMPLETED" && r.completedAt) return fmtTime(r.completedAt);
+    return STATUS[s].hint; // older requests were not dated
+  };
 
   const remove = async () => {
     if (!window.confirm(user.role === "ADMIN" ? "Delete this request?" : "Cancel this request? The booked time will be released.")) return;
@@ -91,6 +118,10 @@ export default function RequestDetails() {
       <div className="banner">
         <b>Is everything fixed?</b>
         <p>Rate the service and confirm the repair.</p>
+        <label className="fbox" style={{ marginTop: 8 }}><span>Comment (optional)</span>
+          <textarea rows={2} maxLength={500} value={feedback} onChange={(e) => setFeedback(e.target.value)}
+                    placeholder="How was the repair? If it is not fixed, say what is still wrong." />
+        </label>
         <div className="stars" role="group" aria-label="Rating">
           {[1, 2, 3, 4, 5].map((i) => (
             <button key={i} className={i <= rating ? "on" : ""} onClick={() => setRating(i)} aria-label={`${i} stars`}>★</button>
@@ -98,7 +129,7 @@ export default function RequestDetails() {
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="btn" disabled={!rating || busy} onClick={confirm}><Icon name="check" />Confirm repair</button>
-          <button className="btn sec" disabled={busy} onClick={() => setStatus("IN_PROGRESS", "We told the worker it's not fixed yet")}>
+          <button className="btn sec" disabled={busy} onClick={() => setStatus("IN_PROGRESS", "We told the worker it's not fixed yet", { note: feedback })}>
             Not fixed yet
           </button>
         </div>
@@ -112,9 +143,17 @@ export default function RequestDetails() {
   }
   if (isMyTask && r.status === "IN_PROGRESS") {
     headerActions = (
-      <button className="btn" disabled={busy} onClick={() => setStatus("COMPLETED", "Marked completed. The student will be asked to confirm")}>
+      <button className="btn" disabled={busy} onClick={() => setCompleting(true)}>
         <Icon name="check" />Mark completed
       </button>
+    );
+  }
+  if (isMyTask) {
+    headerActions = (
+      <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {headerActions}
+        <button className="btn sec" onClick={contactStudent}><Icon name="chat" />Contact student</button>
+      </span>
     );
   }
 
@@ -138,7 +177,7 @@ export default function RequestDetails() {
             <h3 style={{ marginBottom: 14 }}>Progress</h3>
             <div className="steps">
               {STATUS_ORDER.map((s, i) => (
-                <div key={s} className={i <= step ? "on" : ""}>{STATUS[s].label}<small>{STATUS[s].hint}</small></div>
+                <div key={s} className={i <= step ? "on" : ""}>{STATUS[s].label}<small>{stepDate(s, i)}</small></div>
               ))}
             </div>
           </div>
@@ -149,6 +188,7 @@ export default function RequestDetails() {
               {r.description || <span style={{ color: "var(--ink-2)" }}>No description.</span>}
             </p>
             {r.rating && <p className="note">Student rating: {stars(r.rating)}</p>}
+            {r.ratingFeedback && <p className="note" style={{ fontStyle: "italic" }}>“{r.ratingFeedback}”</p>}
             {r.photoUrls?.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
               {r.photoUrls.map((url) => (
@@ -183,7 +223,7 @@ export default function RequestDetails() {
               ))}
               {updates.data?.length === 0 && <p className="cs">No updates yet.</p>}
             </div>
-            <textarea className="box" maxLength={2000} placeholder="Add a comment or question" value={comment}
+            <textarea ref={commentRef} className="box" maxLength={2000} placeholder="Add a comment or question" value={comment}
                       onChange={(e) => setComment(e.target.value)} aria-label="Comment" />
             
             <PhotoPicker value={commentPhotos} onChange={setCommentPhotos} />
@@ -201,7 +241,8 @@ export default function RequestDetails() {
             <h3 style={{ marginBottom: 12 }}>Request information</h3>
             <dl className="kv">
               <dt>Location</dt><dd>Dorm {r.dorm} · Room {r.room}</dd>
-              <dt>Reporter</dt><dd>{r.reporterName}</dd>
+              <dt>Reporter</dt>
+              <dd>{r.reporterName}{r.reporterPhone && <><br /><span style={{ fontWeight: 400, color: "var(--ink-2)" }}>{r.reporterPhone}</span></>}</dd>
               <dt>Worker</dt>
               <dd>{r.worker ? <>{r.worker.fullName}<br /><span style={{ fontWeight: 400, color: "var(--ink-2)" }}>{r.worker.specialty}</span></> : "Not assigned yet"}</dd>
               <dt>Visit</dt><dd>{fmtVisit(r)}</dd>
@@ -214,7 +255,54 @@ export default function RequestDetails() {
           )}
         </div>
       </div>
+      {completing && <CompleteTask r={r} onClose={() => setCompleting(false)} onSubmit={complete} />}
     </>
+  );
+}
+
+/** "Mark task completed": what was repaired (required) and an optional photo of the result. */
+function CompleteTask({ r, onClose, onSubmit }) {
+  const [note, setNote] = useState("");
+  const [photos, setPhotos] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [fields, setFields] = useState({});
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    setFields({});
+    try {
+      await onSubmit(note, photos);
+    } catch (err) {
+      const fe = err.fields || {};
+      setFields(fe);
+      setError(Object.keys(fe).length ? "" : err.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="Mark task completed" sub={`${r.number} · ${r.title}`} onClose={onClose}>
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <label className={`fbox ${fields.note ? "bad" : ""}`}><span>Repair summary *</span>
+          <textarea required rows={4} maxLength={1000} value={note} autoFocus onChange={(e) => setNote(e.target.value)}
+                    placeholder="What was wrong and what you did, for example: replaced the thermostatic valve and tested the heating." />
+          <FieldError error={fields.note} />
+        </label>
+        <span className="lbl">Photo of the result (optional)</span>
+        <PhotoPicker value={photos} onChange={setPhotos} />
+        <p className="cs" style={{ margin: "10px 0 14px" }}>
+          {r.reporterName} receives a confirmation request. The status changes from In Progress to Completed.
+        </p>
+        <div className="modal-actions">
+          <button type="button" className="btn sec" onClick={onClose}>Cancel</button>
+          <button className="btn" disabled={busy || !note.trim()}>{busy ? "Saving…" : "Mark completed"}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -260,7 +348,9 @@ function AdminPanel({ r, busy, onSaved, onStatus, onDelete }) {
         <p className="cs">Leave the time empty to let the worker agree it with the student</p>
         <label className="fbox"><span>Worker</span>
           <select value={a.workerId ?? ""} onChange={(e) => setA({ ...a, workerId: Number(e.target.value), hour: null })}>
-            {(workers.data || []).map((w) => <option key={w.id} value={w.id}>{w.fullName} — {w.specialty}</option>)}
+            {(workers.data || []).map((w) => (
+              <option key={w.id} value={w.id}>{w.fullName} — {w.specialty}{w.available ? "" : " (not available)"}</option>
+            ))}
           </select>
         </label>
         {a.workerId && (

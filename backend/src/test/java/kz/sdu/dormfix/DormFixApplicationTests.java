@@ -84,7 +84,12 @@ class DormFixApplicationTests {
         String worker = login("timur.abenov@sdu.edu.kz");
         JsonNode tasks = json.readTree(mvc.perform(get("/api/requests").header("Authorization", worker))
                 .andReturn().getResponse().getContentAsString());
-        long id = tasks.get(0).get("id").asLong();
+        // the first task that is still waiting to be started (other tests also give this worker tasks)
+        long id = 0;
+        for (JsonNode task : tasks) {
+            if (task.get("status").asText().equals("ASSIGNED")) { id = task.get("id").asLong(); break; }
+        }
+        org.junit.jupiter.api.Assertions.assertNotEquals(0, id, "the worker has an assigned task");
 
         mvc.perform(patch("/api/requests/" + id + "/status").header("Authorization", worker)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"IN_PROGRESS\"}"))
@@ -899,5 +904,236 @@ class DormFixApplicationTests {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Security-Policy", "default-src 'none'; sandbox"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+    }
+
+    // ---------- repair notes, written feedback, worker management, password and phone ----------
+
+    /** Books a visit with the plumber for {@code token}'s student and returns the request id. */
+    private long bookPlumber(String token, int daysAhead, int hour) throws Exception {
+        long workerId = 0;
+        for (JsonNode c : json.readTree(mvc.perform(get("/api/categories").header("Authorization", token))
+                .andReturn().getResponse().getContentAsString())) {
+            if (c.get("id").asText().equals("PLUMBING")) workerId = c.get("worker").get("id").asLong();
+        }
+        LocalDate date = LocalDate.now(ZoneId.of("Asia/Almaty")).plusDays(daysAhead);
+        String body = mvc.perform(post("/api/requests").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Tap leaks\",\"category\":\"PLUMBING\",\"priority\":\"LOW\",\"dorm\":\"A\","
+                                + "\"room\":\"1\",\"workerId\":" + workerId + ",\"visitDate\":\"" + date + "\",\"visitHour\":" + hour + "}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return json.readTree(body).get("id").asLong();
+    }
+
+    private String uploadPhoto(String token) throws Exception {
+        return json.readTree(mvc.perform(multipart("/api/uploads").file(new MockMultipartFile("files", "a.png", "image/png", PNG))
+                .header("Authorization", token)).andReturn().getResponse().getContentAsString()).get(0).asText();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions setStatus(String token, long id, String body) throws Exception {
+        return mvc.perform(patch("/api/requests/" + id + "/status").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    @Test
+    void aWorkerMustDescribeTheRepairAndMayAttachAPhoto() throws Exception {
+        String[] st = newStudent();
+        String worker = login("timur.abenov@sdu.edu.kz");
+        long id = bookPlumber(st[1], 8, 9);
+        setStatus(worker, id, "{\"status\":\"IN_PROGRESS\"}").andExpect(status().isOk());
+
+        // finishing without saying what was done is refused, and the message names the field
+        setStatus(worker, id, "{\"status\":\"COMPLETED\"}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.note").exists());
+        setStatus(worker, id, "{\"status\":\"COMPLETED\",\"note\":\"   \"}").andExpect(status().isBadRequest());
+        // photos must be ones uploaded here
+        setStatus(worker, id, "{\"status\":\"COMPLETED\",\"note\":\"Done\",\"photoUrls\":[\"http://evil.example/x.png\"]}")
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/requests/" + id).header("Authorization", worker)).andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+
+        String photo = uploadPhoto(worker);
+        setStatus(worker, id, "{\"status\":\"COMPLETED\",\"note\":\"Replaced the valve\",\"photoUrls\":[\"" + photo + "\"]}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        // the student sees the worker's note with the photo, and the dated steps of the progress timeline
+        mvc.perform(get("/api/requests/" + id + "/updates").header("Authorization", st[1]))
+                .andExpect(jsonPath("$[?(@.type=='COMMENT' && @.authorRole=='WORKER')].text").value("Replaced the valve"))
+                .andExpect(jsonPath("$[?(@.type=='COMMENT' && @.authorRole=='WORKER')].photoUrls[0]").value(photo))
+                .andExpect(jsonPath("$[?(@.toStatus=='ASSIGNED')].type").value("STATUS"))
+                .andExpect(jsonPath("$[?(@.toStatus=='IN_PROGRESS')].type").value("STATUS"))
+                .andExpect(jsonPath("$[?(@.toStatus=='COMPLETED')].type").value("STATUS"));
+
+        // the student may say why it is not fixed when sending it back
+        setStatus(st[1], id, "{\"status\":\"IN_PROGRESS\",\"note\":\"Still dripping\"}").andExpect(status().isOk());
+        mvc.perform(get("/api/requests/" + id + "/updates").header("Authorization", worker))
+                .andExpect(jsonPath("$[?(@.authorRole=='STUDENT' && @.type=='COMMENT')].text").value("Still dripping"));
+    }
+
+    @Test
+    void studentCanLeaveWrittenFeedbackWithTheRating() throws Exception {
+        String[] st = newStudent();
+        String worker = login("timur.abenov@sdu.edu.kz");
+        long id = bookPlumber(st[1], 8, 10);
+        setStatus(worker, id, "{\"status\":\"IN_PROGRESS\"}").andExpect(status().isOk());
+        setStatus(worker, id, "{\"status\":\"COMPLETED\",\"note\":\"Fixed\"}").andExpect(status().isOk());
+
+        // too long: refused, with the message at the field
+        mvc.perform(post("/api/requests/" + id + "/confirm").header("Authorization", st[1]).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rating\":5,\"feedback\":\"" + "x".repeat(501) + "\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.feedback").exists());
+
+        mvc.perform(post("/api/requests/" + id + "/confirm").header("Authorization", st[1]).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rating\":4,\"feedback\":\"  Quick and tidy  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rating").value(4))
+                .andExpect(jsonPath("$.ratingFeedback").value("Quick and tidy"));
+        // the administrator sees it too, and it is part of the history
+        mvc.perform(get("/api/requests/" + id).header("Authorization", login("admin@sdu.edu.kz")))
+                .andExpect(jsonPath("$.ratingFeedback").value("Quick and tidy"));
+        mvc.perform(get("/api/requests/" + id + "/updates").header("Authorization", st[1]))
+                .andExpect(jsonPath("$[?(@.toStatus=='CONFIRMED')].text",
+                        org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("Quick and tidy"))));
+    }
+
+    @Test
+    void administratorManagesWorkerAvailabilityAccountAndPassword() throws Exception {
+        String admin = login("admin@sdu.edu.kz");
+        String email = "spare" + System.nanoTime() + "@sdu.edu.kz";
+        // sorts before the other worker of OTHER, so this one is offered first
+        JsonNode created = json.readTree(mvc.perform(post("/api/admin/workers").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Aaa Spare Worker\",\"email\":\"" + email + "\",\"specialty\":\"Spare\",\"categories\":[\"OTHER\"]}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        long id = created.get("user").get("id").asLong();
+        String oldTemp = created.get("tempPassword").asText();
+        String student = login("maya.chen@sdu.edu.kz");
+        String edit = "{\"fullName\":\"Aaa Spare Worker\",\"specialty\":\"Spare\",\"categories\":[\"OTHER\"],\"available\":%s,\"active\":%s}";
+
+        mvc.perform(get("/api/categories").header("Authorization", student))
+                .andExpect(jsonPath("$[?(@.id=='OTHER')].worker.id").value((int) id));
+
+        // not available: no longer offered for booking, and booking that worker directly is refused
+        mvc.perform(put("/api/admin/workers/" + id).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(edit, false, true)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false));
+        mvc.perform(get("/api/categories").header("Authorization", student))
+                .andExpect(jsonPath("$[?(@.id=='OTHER')].worker.id").value(org.hamcrest.Matchers.not((int) id)));
+        LocalDate date = LocalDate.now(ZoneId.of("Asia/Almaty")).plusDays(9);
+        mvc.perform(post("/api/requests").header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Other\",\"category\":\"OTHER\",\"priority\":\"LOW\",\"dorm\":\"A\",\"room\":\"214\","
+                                + "\"workerId\":" + id + ",\"visitDate\":\"" + date + "\",\"visitHour\":9}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.fieldErrors.workerId").exists());
+
+        // available again, then deactivated: cannot sign in, session closed, no longer listed
+        mvc.perform(put("/api/admin/workers/" + id).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(edit, true, true))).andExpect(status().isOk());
+        String workerToken = login(email, oldTemp);
+        mvc.perform(get("/api/requests").header("Authorization", workerToken)).andExpect(status().isOk());
+        mvc.perform(put("/api/admin/workers/" + id).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(edit, true, false))).andExpect(status().isOk());
+        mvc.perform(get("/api/requests").header("Authorization", workerToken)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"" + oldTemp + "\"}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/workers").header("Authorization", admin)).andExpect(jsonPath("$[?(@.id==" + id + ")]").isEmpty());
+        mvc.perform(get("/api/admin/workers").header("Authorization", admin))
+                .andExpect(jsonPath("$[?(@.id==" + id + ")].active").value(false));
+
+        // a new temporary password replaces the old one and closes every session
+        mvc.perform(put("/api/admin/workers/" + id).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(edit, true, true))).andExpect(status().isOk());
+        String reopened = login(email, oldTemp);
+        String newTemp = json.readTree(mvc.perform(post("/api/admin/workers/" + id + "/reset-password").header("Authorization", admin))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("tempPassword").asText();
+        mvc.perform(get("/api/requests").header("Authorization", reopened)).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"" + oldTemp + "\"}")).andExpect(status().isUnauthorized());
+        login(email, newTemp);
+
+        // only administrators, and only for real workers
+        mvc.perform(put("/api/admin/workers/" + id).header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
+                .content(String.format(edit, true, true))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/workers/" + id + "/reset-password").header("Authorization", login("timur.abenov@sdu.edu.kz")))
+                .andExpect(status().isForbidden());
+        mvc.perform(put("/api/admin/workers/99999").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                .content(String.format(edit, true, true))).andExpect(status().isNotFound());
+
+        // leave the spare worker switched off so the other tests are not affected by it
+        mvc.perform(put("/api/admin/workers/" + id).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                .content(String.format(edit, false, false))).andExpect(status().isOk());
+    }
+
+    private String login(String email, String password) throws Exception {
+        String body = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return "Bearer " + json.readTree(body).get("token").asText();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions changePassword(String token, String current, String next, String address) throws Exception {
+        return mvc.perform(post("/api/auth/change-password").with(from(address)).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"currentPassword\":\"" + current + "\",\"newPassword\":\"" + next + "\"}"));
+    }
+
+    @Test
+    void aUserCanChangeTheirOwnPasswordAndOtherSessionsEnd() throws Exception {
+        String[] st = newStudent();
+        // a wrong current password is a 400 (a 401 would sign the person out of the website)
+        changePassword(st[1], "wrong-pass-1", "Brand-new-pass-1", "10.2.0.1").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.currentPassword").exists());
+        changePassword(st[1], STUDENT_PASSWORD, STUDENT_PASSWORD, "10.2.0.1").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.newPassword").exists());
+        changePassword(st[1], STUDENT_PASSWORD, "12345678", "10.2.0.1").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.newPassword").exists());
+        mvc.perform(post("/api/auth/change-password").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"x\",\"newPassword\":\"Brand-new-pass-1\"}")).andExpect(status().isUnauthorized());
+
+        String fresh = "Bearer " + json.readTree(changePassword(st[1], STUDENT_PASSWORD, "Brand-new-pass-1", "10.2.0.1")
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("token").asText();
+        mvc.perform(get("/api/requests").header("Authorization", st[1])).andExpect(status().isUnauthorized());   // the old session
+        mvc.perform(get("/api/requests").header("Authorization", fresh)).andExpect(status().isOk());            // this one goes on
+        tryLogin(st[0], STUDENT_PASSWORD, "10.2.0.2").andExpect(status().isUnauthorized());
+        tryLogin(st[0], "Brand-new-pass-1", "10.2.0.2").andExpect(status().isOk());
+    }
+
+    @Test
+    void guessingTheCurrentPasswordIsLimitedAndSduAccountsUseThePortal() throws Exception {
+        String[] st = newStudent();
+        for (int i = 0; i < 5; i++) {
+            changePassword(st[1], "wrong-pass-" + i, "Brand-new-pass-1", "10.2.0.3").andExpect(status().isBadRequest());
+        }
+        changePassword(st[1], STUDENT_PASSWORD, "Brand-new-pass-1", "10.2.0.3").andExpect(status().isTooManyRequests());
+
+        org.mockito.Mockito.when(sduPortal.login("250009999", "pw")).thenReturn(new kz.sdu.dormfix.auth.LoginOutcome.Success(
+                new kz.sdu.dormfix.auth.SduProfile("250009999", "Sdu", "Student", "Student")));
+        String sduToken = "Bearer " + json.readTree(mvc.perform(post("/api/auth/sdu-login").with(from("10.2.0.4"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"sduId\":\"250009999\",\"password\":\"pw\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("token").asText();
+        changePassword(sduToken, "anything", "Brand-new-pass-1", "10.2.0.5").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("SDU")));
+    }
+
+    @Test
+    void phoneNumberIsValidatedAndShownToTheWorkerAndAdministrators() throws Exception {
+        String[] st = newStudent();
+        String profile = "{\"fullName\":\"Phone Student\",\"dorm\":\"A\",\"room\":\"1\",\"phone\":\"%s\"}";
+        mvc.perform(put("/api/auth/profile").header("Authorization", st[1]).contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(profile, "abc")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.phone").exists());
+        mvc.perform(put("/api/auth/profile").header("Authorization", st[1]).contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(profile, "+7 701 555 0214")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.phone").value("+7 701 555 0214"));
+
+        long id = bookPlumber(st[1], 8, 11);
+        for (String viewer : new String[]{login("timur.abenov@sdu.edu.kz"), login("admin@sdu.edu.kz"), st[1]}) {
+            mvc.perform(get("/api/requests/" + id).header("Authorization", viewer))
+                    .andExpect(jsonPath("$.reporterPhone").value("+7 701 555 0214"));
+        }
+        // another worker or student cannot open the request at all, so the number stays private
+        mvc.perform(get("/api/requests/" + id).header("Authorization", login("priya.nair@sdu.edu.kz"))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/requests/" + id).header("Authorization", newStudent()[1])).andExpect(status().isNotFound());
+
+        // clearing it
+        mvc.perform(put("/api/auth/profile").header("Authorization", st[1]).contentType(MediaType.APPLICATION_JSON)
+                        .content(String.format(profile, "")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.phone").value(org.hamcrest.Matchers.nullValue()));
     }
 }

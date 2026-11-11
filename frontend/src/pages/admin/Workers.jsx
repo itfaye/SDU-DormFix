@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ErrorBox, Loading, PageHead, FieldError } from "../../components/ui.jsx";
+import { ErrorBox, FieldError, Loading, Modal, PageHead } from "../../components/ui.jsx";
+import { useToast } from "../../toast.jsx";
 import { useApi } from "../../hooks.js";
 import { api } from "../../api.js";
 import { CATEGORIES, fmtHours, fmtRating, parseDate, weekday } from "../../constants.js";
@@ -46,10 +47,13 @@ export function WeekGrid({ schedule }) {
 export default function Workers() {
   const schedule = useApi("/workers/schedule?days=7", { interval: 60000 });
   const stats = useApi("/admin/stats?days=30");
+  const roster = useApi("/admin/workers"); // every worker, also the ones switched off
   const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState(null);
 
   if (schedule.loading) return <Loading />;
   const team = schedule.data || [];
+  const all = roster.data || [];
   const perf = Object.fromEntries((stats.data?.workers || []).map((w) => [w.id, w]));
 
   return (
@@ -64,21 +68,27 @@ export default function Workers() {
         </div>
         <div className="card">
           <h3>Maintenance team</h3>
-          <p className="cs">{team.length} specialists · performance over the last 30 days</p>
+          <p className="cs">{all.length} specialists · performance over the last 30 days</p>
           <div className="scroll">
             <table className="tbl">
-              <thead><tr><th>WORKER</th><th>CATEGORIES</th><th>ASSIGNED</th><th>RESOLVED</th><th>AVG. TIME</th><th>RATING</th></tr></thead>
+              <thead><tr><th>WORKER</th><th>CATEGORIES</th><th>STATUS</th><th>ASSIGNED</th><th>RESOLVED</th><th>AVG. TIME</th><th>RATING</th><th>ACTIONS</th></tr></thead>
               <tbody>
-                {team.map(({ worker: w }) => {
+                {all.map((w) => {
                   const p = perf[w.id];
                   return (
-                    <tr key={w.id}>
-                      <td className="main"><div className="t1">{w.fullName}</div><div className="t2">{w.specialty}</div></td>
+                    <tr key={w.id} className={w.active ? "" : "off"}>
+                      <td className="main"><div className="t1">{w.fullName}</div><div className="t2">{w.specialty} · {w.email}</div></td>
                       <td data-label="Categories">{[...w.categories].map((c) => CATEGORIES[c]?.name).join(", ")}</td>
+                      <td data-label="Status">
+                        {!w.active ? <span className="pill off">Deactivated</span>
+                          : !w.available ? <span className="pill hi">Not available</span>
+                          : <span className="pill done">Available</span>}
+                      </td>
                       <td data-label="Assigned">{p?.assigned ?? 0}</td>
                       <td data-label="Resolved">{p?.resolved ?? 0}</td>
                       <td data-label="Avg. time">{fmtHours(p?.avgHours)}</td>
                       <td data-label="Rating">{fmtRating(p?.avgRating)}</td>
+                      <td data-label="Actions"><button className="btn ghost sm" onClick={() => setEditing(w)}>Edit →</button></td>
                     </tr>
                   );
                 })}
@@ -92,11 +102,113 @@ export default function Workers() {
           {!showForm ? (
             <button className="btn sec" onClick={() => setShowForm(true)}>Add worker</button>
           ) : (
-            <AddWorkerForm onDone={() => { setShowForm(false); schedule.reload(); }} onCancel={() => setShowForm(false)} />
+            <AddWorkerForm onDone={() => { setShowForm(false); schedule.reload(); roster.reload(); }} onCancel={() => setShowForm(false)} />
           )}
         </div>
       </div>
+      {editing && (
+        <EditWorker worker={editing} onClose={() => setEditing(null)}
+                    onSaved={() => { setEditing(null); schedule.reload(); roster.reload(); stats.reload(); }} />
+      )}
     </>
+  );
+}
+
+/** Edit a worker: name, specialty, categories, availability for booking, account on/off and a new temporary password. */
+function EditWorker({ worker, onClose, onSaved }) {
+  const toast = useToast();
+  const [f, setF] = useState({
+    fullName: worker.fullName, specialty: worker.specialty, categories: [...worker.categories],
+    available: worker.available, active: worker.active,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [fields, setFields] = useState({});
+  const [temp, setTemp] = useState("");
+
+  const toggleCat = (c) => setF((p) => ({
+    ...p, categories: p.categories.includes(c) ? p.categories.filter((x) => x !== c) : [...p.categories, c],
+  }));
+
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    setFields({});
+    try {
+      await api(`/admin/workers/${worker.id}`, { method: "PUT", body: f });
+      toast("Worker saved");
+      onSaved();
+    } catch (err) {
+      const fe = err.fields || {};
+      setFields(fe);
+      setError(Object.keys(fe).length ? "" : err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resetPassword = async () => {
+    if (!window.confirm(`Give ${worker.fullName} a new temporary password? Their current password stops working and they are signed out.`)) return;
+    try {
+      const res = await api(`/admin/workers/${worker.id}/reset-password`, { method: "POST" });
+      setTemp(res.tempPassword);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  return (
+    <Modal title="Edit worker" sub={worker.email} onClose={onClose}>
+      <form onSubmit={save}>
+        <ErrorBox error={error} />
+        <label className={`fbox ${fields.fullName ? "bad" : ""}`}><span>Full name</span>
+          <input required maxLength={100} value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} />
+          <FieldError error={fields.fullName} />
+        </label>
+        <label className={`fbox ${fields.specialty ? "bad" : ""}`}><span>Specialty</span>
+          <input required maxLength={60} value={f.specialty} onChange={(e) => setF({ ...f, specialty: e.target.value })} />
+          <FieldError error={fields.specialty} />
+        </label>
+        <span className="lbl">Categories</span>
+        <div className="catgrid">
+          {Object.entries(CATEGORIES).map(([id, c]) => (
+            <button key={id} type="button" className="cat" aria-pressed={f.categories.includes(id)} onClick={() => toggleCat(id)}>{c.name}</button>
+          ))}
+        </div>
+        <FieldError error={fields.categories} />
+        <div className="fgrid" style={{ marginTop: 12 }}>
+          <label className="fbox"><span>Available for booking</span>
+            <select value={f.available ? "yes" : "no"} onChange={(e) => setF({ ...f, available: e.target.value === "yes" })}>
+              <option value="yes">Yes</option>
+              <option value="no">No (holiday, sick leave)</option>
+            </select>
+          </label>
+          <label className="fbox"><span>Account</span>
+            <select value={f.active ? "on" : "off"} onChange={(e) => setF({ ...f, active: e.target.value === "on" })}>
+              <option value="on">Active</option>
+              <option value="off">Deactivated</option>
+            </select>
+          </label>
+        </div>
+        <p className="cs" style={{ margin: "0 0 12px" }}>
+          Students cannot book someone who is not available, but you can still assign them by hand.
+          A deactivated worker cannot sign in; their request history is kept.
+        </p>
+        {temp && (
+          <div className="banner info" style={{ marginBottom: 12 }}>
+            <b>New temporary password</b>
+            <p style={{ fontFamily: "monospace", fontSize: 18, fontWeight: 700, margin: "4px 0" }}>{temp}</p>
+            <p>Share it with {worker.fullName}; it is not shown again. They can change it in their profile.</p>
+          </div>
+        )}
+        <div className="modal-actions">
+          <button type="button" className="btn sec" onClick={onClose}>Cancel</button>
+          <button className="btn" disabled={busy || !f.categories.length}>{busy ? "Saving…" : "Save worker"}</button>
+          <button type="button" className="btn ghost" onClick={resetPassword}>New temporary password</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

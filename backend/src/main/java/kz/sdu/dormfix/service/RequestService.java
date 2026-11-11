@@ -88,6 +88,10 @@ public class RequestService {
         User worker = null;
         if (dto.workerId() != null) {
             worker = userService.getWorker(dto.workerId());
+            if (!worker.isActive() || !worker.isAvailable()) {
+                throw ApiException.conflict(worker.getFullName() + " can't be booked right now. Let the dormitory office schedule the visit.")
+                        .forField("workerId");
+            }
             if (!worker.getCategories().contains(dto.category())) {
                 throw ApiException.badRequest(worker.getFullName() + " doesn't handle " + dto.category().getLabel());
             }
@@ -105,12 +109,12 @@ public class RequestService {
 
         r = requests.saveAndFlush(r); // flush now so a double booking fails here with a clear error
         if (worker != null) {
-            addUpdate(r, reporter, UpdateType.STATUS,
-                    "Request created and visit booked with " + worker.getFullName() + " for " + visit(r) + ".");
+            addStatusUpdate(r, reporter,
+                    "Request created and visit booked with " + worker.getFullName() + " for " + visit(r) + ".", RequestStatus.ASSIGNED);
             notifications.notify(worker, "New visit booked",
                     visit(r) + " · Dorm " + r.getDorm() + ", room " + r.getRoom() + " · " + r.getTitle(), r.getId());
         } else {
-            addUpdate(r, reporter, UpdateType.STATUS, "Request created. Dormitory staff will assign a worker.");
+            addStatusUpdate(r, reporter, "Request created. Dormitory staff will assign a worker.", RequestStatus.NEW);
             notifications.notifyAdmins("New " + r.getPriority().name().toLowerCase() + " priority report",
                     r.getCategory().getLabel() + " · Dorm " + r.getDorm() + ", room " + r.getRoom() + " needs a worker.",
                     r.getId());
@@ -126,7 +130,7 @@ public class RequestService {
      * student: COMPLETED -> IN_PROGRESS ("not fixed yet")
      * admin:   any status
      */
-    public RequestDto changeStatus(AuthUser me, Long id, RequestStatus to) {
+    public RequestDto changeStatus(AuthUser me, Long id, RequestStatus to, String noteText, List<String> photoUrls) {
         MaintenanceRequest r = loadVisible(me, id);
         RequestStatus from = r.getStatus();
         if (from == to) return Mapper.request(r);
@@ -140,6 +144,13 @@ public class RequestService {
         if (!allowed) throw ApiException.forbidden("You can't move this request from " + from.getLabel() + " to " + to.getLabel());
         if (to == RequestStatus.CONFIRMED && me.isStudent()) throw ApiException.badRequest("Use confirm with a rating");
 
+        // What was done: required from a worker who finishes a task (US21), optional for anybody else.
+        String note = noteText == null ? "" : noteText.trim();
+        List<String> photos = FileStorageService.requireOwnUploads(photoUrls);
+        if (me.isWorker() && to == RequestStatus.COMPLETED && note.isEmpty()) {
+            throw ApiException.badRequest("Describe what was repaired before marking the task completed").forField("note");
+        }
+
         User actor = userService.get(me.id());
         r.setStatus(to);
         if (to == RequestStatus.COMPLETED) r.setCompletedAt(Instant.now());
@@ -147,7 +158,10 @@ public class RequestService {
 
         String text = me.isStudent() ? "The student reported that the problem is not fixed yet."
                 : "Status changed to " + to.getLabel() + ".";
-        addUpdate(r, actor, UpdateType.STATUS, text);
+        addStatusUpdate(r, actor, text, to);
+        if (!note.isEmpty() || !photos.isEmpty()) {
+            addUpdate(r, actor, UpdateType.COMMENT, note.isEmpty() ? "Photo attached." : note, photos, null);
+        }
 
         switch (to) {
             case IN_PROGRESS -> {
@@ -165,14 +179,17 @@ public class RequestService {
     }
 
     /** The student confirms the repair and rates the service. */
-    public RequestDto confirm(AuthUser me, Long id, int rating) {
+    public RequestDto confirm(AuthUser me, Long id, int rating, String feedbackText) {
         MaintenanceRequest r = loadVisible(me, id);
         if (!isReporter(me, r) && !me.isAdmin()) throw ApiException.forbidden("Only the student who reported this can confirm it");
         if (r.getStatus() != RequestStatus.COMPLETED) throw ApiException.badRequest("Only completed repairs can be confirmed");
         r.setStatus(RequestStatus.CONFIRMED);
         r.setRating(rating);
+        String feedback = feedbackText == null ? "" : feedbackText.trim();
+        r.setRatingFeedback(feedback.isEmpty() ? null : feedback);
         r.touch();
-        addUpdate(r, userService.get(me.id()), UpdateType.STATUS, "Repair confirmed. Rating: " + "★".repeat(rating) + ".");
+        addStatusUpdate(r, userService.get(me.id()), "Repair confirmed. Rating: " + "★".repeat(rating) + "."
+                + (feedback.isEmpty() ? "" : " \"" + feedback + "\""), RequestStatus.CONFIRMED);
         notifications.notify(r.getWorker(), "Student confirmed the repair",
                 r.getTitle() + " · rated " + "★".repeat(rating), r.getId());
         return Mapper.request(r);
@@ -198,13 +215,15 @@ public class RequestService {
             r.clearVisit();
         }
         if (dto.priority() != null) r.setPriority(dto.priority());
-        if (r.getStatus() == RequestStatus.NEW) r.setStatus(RequestStatus.ASSIGNED);
+        boolean becameAssigned = r.getStatus() == RequestStatus.NEW;
+        if (becameAssigned) r.setStatus(RequestStatus.ASSIGNED);
         r.touch();
         requests.saveAndFlush(r);
 
         String when = r.hasVisit() ? " for " + visit(r) : "";
         addUpdate(r, userService.get(me.id()), UpdateType.STATUS,
-                "Assigned to " + worker.getFullName() + when + ". Priority: " + r.getPriority().name().toLowerCase() + ".");
+                "Assigned to " + worker.getFullName() + when + ". Priority: " + r.getPriority().name().toLowerCase() + ".",
+                null, becameAssigned ? RequestStatus.ASSIGNED : null);
         notifications.notify(worker, "New task assigned", r.getTitle() + when + " · Dorm " + r.getDorm() + ", room " + r.getRoom(), r.getId());
         notifications.notify(r.getReporter(), r.hasVisit() ? "Visit booked" : "Specialist assigned",
                 worker.getFullName() + (r.hasVisit() ? " will come on " + visit(r) + "." : " will contact you about a time."), r.getId());
@@ -257,12 +276,23 @@ public class RequestService {
         return addUpdate(r, author, type, text, null);
     }
 
+    /** A status change; {@code toStatus} makes it a dated step of the progress timeline. */
+    RequestUpdate addStatusUpdate(MaintenanceRequest r, User author, String text, RequestStatus toStatus) {
+        return addUpdate(r, author, UpdateType.STATUS, text, null, toStatus);
+    }
+
     RequestUpdate addUpdate(MaintenanceRequest r, User author, UpdateType type, String text, List<String> photoUrls) {
+        return addUpdate(r, author, type, text, photoUrls, null);
+    }
+
+    RequestUpdate addUpdate(MaintenanceRequest r, User author, UpdateType type, String text, List<String> photoUrls,
+                            RequestStatus toStatus) {
         RequestUpdate u = new RequestUpdate();
         u.setRequest(r);
         u.setAuthor(author);
         u.setType(type);
         u.setText(text);
+        u.setToStatus(toStatus);
         if (photoUrls != null) u.setPhotoUrls(new ArrayList<>(photoUrls));
         r.getUpdates().add(u);
         return updates.save(u);

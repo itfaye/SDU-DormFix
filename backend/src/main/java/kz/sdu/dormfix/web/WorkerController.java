@@ -42,14 +42,14 @@ public class WorkerController {
     public List<CategoryDto> categories() {
         List<User> workers = userService.workers();
         return Arrays.stream(Category.values()).map(c -> new CategoryDto(c, c.getLabel(),
-                workers.stream().filter(w -> w.getCategories().contains(c)).findFirst().map(Mapper::worker).orElse(null)))
+                workers.stream().filter(w -> w.isActive() && w.isAvailable() && w.getCategories().contains(c)).findFirst().map(Mapper::worker).orElse(null)))
                 .toList();
     }
 
     @GetMapping("/workers")
     @Transactional(readOnly = true)
     public List<WorkerDto> workers() {
-        return userService.workers().stream().map(Mapper::worker).toList();
+        return userService.workers().stream().filter(User::isActive).map(Mapper::worker).toList();
     }
 
     /** Hours that are already booked (or already passed) on a given day. */
