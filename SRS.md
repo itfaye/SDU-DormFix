@@ -3,7 +3,7 @@
 
 | | |
 |---|---|
-| **Version** | 1.1 |
+| **Version** | 1.2 |
 | **Date** | November 12, 2026 |
 | **Status** | Updated to match the implemented system |
 | **Course project** | 15 weeks, development weeks 6–15 |
@@ -53,8 +53,8 @@ The system also provides notifications, request history, filtering, duplicate gr
 | Request | A maintenance report created by a student |
 | Task | A request as seen by the worker assigned to it |
 | Incident | A group of requests with the same cause and location |
-| Dormitory | A dorm building (Dorm A, B, C) |
-| Room | A room number or shared area inside a dormitory |
+| Dormitory | A dorm building: Dorm A, B, C or D |
+| Room | A three-digit room number inside a dormitory. The first digit is the floor (1–9), the last two are the place on that floor (section 2.6) |
 | Specialization | A worker’s repair area, such as Plumbing or Wi-Fi & IT |
 | MVP | Minimum viable product: the features in Sprints 1–2 |
 | SP | Story points; here, the story estimate on a 1–10 scale |
@@ -116,6 +116,18 @@ flowchart LR
 - The SDU portal is reachable for SDU ID sign-in. When it is not, students can still use e-mail and password.
 - Week 6 starts on October 19, 2026. All sprint dates depend on this.
 
+### 2.6 Room numbering
+
+Every dormitory has floors 1 to 9, and every floor has the same 29 places. A room number is three digits: the floor, then the place.
+
+| Places on a floor | Kind | Example on floor 1 |
+|---|---|---|
+| 01–24 | Living room (24 per floor) | 101 … 124 |
+| 25–26 | Study room (2 per floor) | 125, 126 |
+| 27–28 | Lounge / rest room (2 per floor) | 127, 128 |
+| 29 | Kitchen (1 per floor) | 129 |
+
+A student lives only in a living room. A maintenance request may be about any place, including a study room, a lounge or a kitchen. Letters, a wrong length, floor 0 and places 00 or 30–99 are refused, in the form next to the field.
 ---
 
 ## 3. Functional requirements
@@ -136,7 +148,7 @@ Each requirement traces back to a user story (US) in the workbook. The acceptanc
 
 > As a student, I want to create an account with my email and password so that I can start using the system.
 
-The system shall create a Student account from full name, email, password, dormitory and room, and log the student in.
+The system shall create a Student account from full name, email, password, dormitory (A, B, C or D) and room (a living room, section 2.6), and log the student in.
 
 - **Precondition:** Student is on the registration page.
 - **Constraints:** Email must be valid and unique; password must have at least 8 characters; self-registration creates only the Student role and accepts only `@sdu.edu.kz` addresses. A password from a list of very common ones is refused, with the message next to the password field. The account is activated when the student opens the confirmation link sent by e-mail (valid for 24 hours); an unconfirmed registration of the same address can be started again.
@@ -202,7 +214,7 @@ The system shall send a one-time reset link to the registered email and let the 
 
 > As a student, I want to view and update my dormitory and room so that my requests always use the correct location.
 
-The system shall display the full name, email, dormitory and room entered at registration and let the student update dormitory and room.
+The system shall display the full name, email, dormitory and room entered at registration and let the student update dormitory and room. The same room rules apply as at registration (section 2.6).
 
 - **Precondition:** Student is logged in.
 - **Acceptance tests:** `US4QATest`
@@ -229,6 +241,8 @@ The system shall let a student store an optional phone number, show it to the wo
 > As a student, I want to create a maintenance request so that I can report a problem in my dormitory room or common area.
 
 The system shall save the description, category and the student’s dormitory and room (from the profile) with a unique request ID and status New.
+
+- **Location:** the student may change the room to report a problem somewhere else, such as a study room, a lounge or the kitchen of a floor. The form shows the floor and the kind of room as soon as the three digits are typed.
 
 - **Precondition:** Student is logged in.
 - **Acceptance tests:** `US5QATest`
@@ -743,3 +757,4 @@ The detailed tasks for each sprint are on the *Sprint Plan* and *Sprint Backlog*
 |---|---|---|
 | 1.0 | 2026-10-21 | First version, based on 29 user stories, the Figma design and the sprint plan |
 | 1.1 | 2026-11-12 | Brought in line with the implemented system: SDU ID sign-in, e-mail confirmation, sign-in limits and security headers, 10 MB photos (JPG, PNG, WEBP, GIF), worker completion summary and photo, rating comment, worker availability and account management, phone number and password change, CSV export, private chat rules, the US26 approach, light and dark themes. Closed open issues 1–7 and added 8–10. |
+| 1.2 | 2026-11-12 | Room numbering (section 2.6) with validation in every form and on the server; dormitories A, B, C and D. Consistency rules found by the bug audit: only students create requests; an administrator can assign only a worker who handles the category and has an active account, and cannot give a finished repair to a worker again; a status override cannot create a request without a worker in progress or a confirmed repair without a rating; incidents take only open reports. |

@@ -78,7 +78,7 @@ export default function PhotoPicker({ value, onChange }) {
              }}>
           <Icon name="upload" size={32} />
           <b style={{ fontSize: 13, fontWeight: 500 }}>{busy ? "Uploading…" : "Click to upload or drag photos here"}</b>
-          <small style={{ fontSize: 11, color: "var(--ink-3)" }}>JPG or PNG · Up to {MAX} photos · 10 MB each</small>
+          <small style={{ fontSize: 11, color: "var(--ink-3)" }}>JPG, PNG, WEBP or GIF · Up to {MAX} photos · 10 MB each</small>
         </div>
       )}
       <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={onFiles} />

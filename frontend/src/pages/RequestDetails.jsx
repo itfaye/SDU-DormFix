@@ -1,3 +1,4 @@
+import { roomInfo } from "../rooms.js";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import Icon from "../components/Icon.jsx";
@@ -240,7 +241,7 @@ export default function RequestDetails() {
           <div className="card">
             <h3 style={{ marginBottom: 12 }}>Request information</h3>
             <dl className="kv">
-              <dt>Location</dt><dd>Dorm {r.dorm} · Room {r.room}</dd>
+              <dt>Location</dt><dd>Dorm {r.dorm} · Room {r.room}{roomInfo(r.room) ? ` (${roomInfo(r.room).label.toLowerCase()})` : ""}</dd>
               <dt>Reporter</dt>
               <dd>{r.reporterName}{r.reporterPhone && <><br /><span style={{ fontWeight: 400, color: "var(--ink-2)" }}>{r.reporterPhone}</span></>}</dd>
               <dt>Worker</dt>
@@ -370,7 +371,9 @@ function AdminPanel({ r, busy, onSaved, onStatus, onDelete }) {
         <p className="cs">Override when needed</p>
         <label className="fbox"><span>Current status</span>
           <select value={r.status} disabled={busy} onChange={(e) => onStatus(e.target.value)}>
-            {STATUS_ORDER.map((s) => <option key={s} value={s}>{STATUS[s].label}</option>)}
+            {STATUS_ORDER.filter((s) => s !== "CONFIRMED" || r.status === "CONFIRMED").map((s) => (
+              <option key={s} value={s} disabled={s === "CONFIRMED"}>{STATUS[s].label}</option>
+            ))}
           </select>
         </label>
         <button className="btn danger block" onClick={onDelete}>Delete request</button>

@@ -157,9 +157,8 @@ public class AdminService {
     public StudentDto updateStudent(Long id, UpdateStudent dto) {
         User s = userRepo.findById(id).filter(u -> u.getRole() == Role.STUDENT)
                 .orElseThrow(() -> ApiException.notFound("Student"));
-        String dorm = dto.dorm().trim();
-        String room = dto.room().trim();
-        if (dorm.isEmpty() || room.isEmpty()) throw ApiException.badRequest("Dorm and room are required");
+        String dorm = Locations.dorm(dto.dorm());
+        String room = Locations.livingRoom(dto.room());
 
         boolean moved = !dorm.equals(s.getDorm()) || !room.equals(s.getRoom());
         s.setDorm(dorm);

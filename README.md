@@ -70,6 +70,8 @@ Created automatically on the first start. Password for all: **`password123`**
 | Student | `lina.park@sdu.edu.kz` |
 
 Students can also create their own account on the login page (email must end with `@sdu.edu.kz`).
+
+**Rooms.** Dormitories are A, B, C and D with floors 1–9. A room number has three digits: the floor and the place on it. Places 01–24 are living rooms (101–124 on floor 1), 25–26 study rooms, 27–28 lounges and 29 the kitchen (125, 126, 127, 128, 129 on floor 1). Students live in living rooms; a request can be about any place. The rules live in `Locations.java` (backend) and `rooms.js` (frontend), with tests on both sides.
 Turn the demo data off with `SEED_DEMO_DATA=false`.
 
 ### Run the tests

@@ -186,7 +186,7 @@ class DormFixApplicationTests {
         String email = "Case" + System.nanoTime() + "@SDU.EDU.KZ";
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"Case Test\",\"email\":\"" + email + "\",\"password\":\"secret-pass-1\","
-                                + "\"dorm\":\"A\",\"room\":\"1\"}"))
+                                + "\"dorm\":\"A\",\"room\":\"101\"}"))
                 .andExpect(status().isCreated());
     }
 
@@ -564,7 +564,7 @@ class DormFixApplicationTests {
 
     private String inDorm(String[] student, String dorm) throws Exception {
         mvc.perform(put("/api/auth/profile").header("Authorization", student[1]).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\":\"Us26 Student\",\"dorm\":\"" + dorm + "\",\"room\":\"7\"}"))
+                        .content("{\"fullName\":\"Us26 Student\",\"dorm\":\"" + dorm + "\",\"room\":\"107\"}"))
                 .andExpect(status().isOk());
         return student[1];
     }
@@ -796,12 +796,12 @@ class DormFixApplicationTests {
         for (String pw : weak) {
             mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                             .content("{\"fullName\":\"Weak\",\"email\":\"weak" + System.nanoTime() + "@sdu.edu.kz\","
-                                    + "\"password\":\"" + pw + "\",\"dorm\":\"A\",\"room\":\"1\"}"))
+                                    + "\"password\":\"" + pw + "\",\"dorm\":\"A\",\"room\":\"101\"}"))
                     .andExpect(status().isBadRequest());
         }
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"Strong\",\"email\":\"strong" + System.nanoTime() + "@sdu.edu.kz\","
-                                + "\"password\":\"Strong-pass-9\",\"dorm\":\"A\",\"room\":\"1\"}"))
+                                + "\"password\":\"Strong-pass-9\",\"dorm\":\"A\",\"room\":\"101\"}"))
                 .andExpect(status().isCreated());
     }
 
@@ -866,12 +866,12 @@ class DormFixApplicationTests {
     void passwordAndEmailProblemsAtRegistrationPointAtTheirFields() throws Exception {
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"A\",\"email\":\"field" + System.nanoTime() + "@sdu.edu.kz\","
-                                + "\"password\":\"password123\",\"dorm\":\"A\",\"room\":\"1\"}"))
+                                + "\"password\":\"password123\",\"dorm\":\"A\",\"room\":\"101\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.password").value(org.hamcrest.Matchers.containsString("too easy")));
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"A\",\"email\":\"maya.chen@sdu.edu.kz\","
-                                + "\"password\":\"Strong-pass-9\",\"dorm\":\"A\",\"room\":\"1\"}"))
+                                + "\"password\":\"Strong-pass-9\",\"dorm\":\"A\",\"room\":\"101\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.fieldErrors.email").exists());
         // an error that is not about one field has no fieldErrors
@@ -918,7 +918,7 @@ class DormFixApplicationTests {
         LocalDate date = LocalDate.now(ZoneId.of("Asia/Almaty")).plusDays(daysAhead);
         String body = mvc.perform(post("/api/requests").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"Tap leaks\",\"category\":\"PLUMBING\",\"priority\":\"LOW\",\"dorm\":\"A\","
-                                + "\"room\":\"1\",\"workerId\":" + workerId + ",\"visitDate\":\"" + date + "\",\"visitHour\":" + hour + "}"))
+                                + "\"room\":\"101\",\"workerId\":" + workerId + ",\"visitDate\":\"" + date + "\",\"visitHour\":" + hour + "}"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return json.readTree(body).get("id").asLong();
     }
@@ -1114,7 +1114,7 @@ class DormFixApplicationTests {
     @Test
     void phoneNumberIsValidatedAndShownToTheWorkerAndAdministrators() throws Exception {
         String[] st = newStudent();
-        String profile = "{\"fullName\":\"Phone Student\",\"dorm\":\"A\",\"room\":\"1\",\"phone\":\"%s\"}";
+        String profile = "{\"fullName\":\"Phone Student\",\"dorm\":\"A\",\"room\":\"101\",\"phone\":\"%s\"}";
         mvc.perform(put("/api/auth/profile").header("Authorization", st[1]).contentType(MediaType.APPLICATION_JSON)
                         .content(String.format(profile, "abc")))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.phone").exists());
@@ -1166,5 +1166,165 @@ class DormFixApplicationTests {
         mvc.perform(patch("/api/requests/" + id + "/status").header("Authorization", maya)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"IN_PROGRESS\",\"note\":\"Still dripping\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_PROGRESS"));
+    }
+
+    // ---------- room numbers, dormitories and consistency fixes ----------
+
+    private String registerBody(String email, String dorm, String room) {
+        return "{\"fullName\":\"Room Tester\",\"email\":\"" + email + "\",\"password\":\"Strong-pass-9\",\"dorm\":\""
+                + dorm + "\",\"room\":\"" + room + "\"}";
+    }
+
+    @Test
+    void roomsAreThreeDigitsAndStudentsLiveOnlyInLivingRooms() throws Exception {
+        // letters, wrong length, floor 0, a place that does not exist
+        for (String bad : new String[]{"abc", "21", "2145", "014", "130", "2 4", "21a"}) {
+            mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                            .content(registerBody("room" + Math.abs(bad.hashCode()) + "@sdu.edu.kz", "A", bad)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.room").exists());
+        }
+        // study rooms, lounges and the kitchen are not somebody's home
+        for (String shared : new String[]{"125", "126", "127", "128", "129", "925"}) {
+            mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                            .content(registerBody("shared" + shared + "@sdu.edu.kz", "B", shared)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.room").exists());
+        }
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(registerBody("dorme@sdu.edu.kz", "E", "101")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.dorm").exists());
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(registerBody("last@sdu.edu.kz", "c", "924")))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void profileAndAdminEditUseTheSameRoomRules() throws Exception {
+        String student = login("maya.chen@sdu.edu.kz");
+        mvc.perform(put("/api/auth/profile").header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Maya Chen\",\"dorm\":\"A\",\"room\":\"21B\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.room").exists());
+        mvc.perform(put("/api/auth/profile").header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Maya Chen\",\"dorm\":\"A\",\"room\":\"227\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/auth/profile").header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Maya Chen\",\"dorm\":\"a\",\"room\":\"214\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.dorm").value("A"));
+
+        String admin = login("admin@sdu.edu.kz");
+        long id = 0;
+        for (JsonNode st : json.readTree(mvc.perform(get("/api/admin/students").header("Authorization", admin))
+                .andReturn().getResponse().getContentAsString())) {
+            if (st.get("email").asText().equals("noah.kim@sdu.edu.kz")) id = st.get("id").asLong();
+        }
+        mvc.perform(put("/api/admin/students/" + id).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(editBody("C", "129", true)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.room").exists());
+        mvc.perform(put("/api/admin/students/" + id).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(editBody("C", "112", true)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void aProblemMayBeReportedInASharedRoomButNotInARoomThatDoesNotExist() throws Exception {
+        String student = login("lina.park@sdu.edu.kz");
+        for (String shared : new String[]{"125", "127", "129"}) {
+            mvc.perform(post("/api/requests").header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"title\":\"Broken in " + shared + "\",\"category\":\"OTHER\",\"priority\":\"LOW\","
+                                    + "\"dorm\":\"B\",\"room\":\"" + shared + "\"}"))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.room").value(shared));
+        }
+        for (String bad : new String[]{"kitchen", "12", "1290", "030", "134"}) {
+            mvc.perform(post("/api/requests").header("Authorization", student).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"title\":\"Nowhere\",\"category\":\"OTHER\",\"priority\":\"LOW\","
+                                    + "\"dorm\":\"B\",\"room\":\"" + bad + "\"}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.room").exists());
+        }
+    }
+
+    @Test
+    void onlyStudentsCreateRequests() throws Exception {
+        mvc.perform(post("/api/requests").header("Authorization", login("admin@sdu.edu.kz"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"By admin\",\"category\":\"OTHER\",\"priority\":\"LOW\",\"dorm\":\"A\",\"room\":\"101\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void assigningChecksTheSpecialtyTheWorkerAccountAndTheStateOfTheRepair() throws Exception {
+        String admin = login("admin@sdu.edu.kz");
+        String student = login("yusuf.karim@sdu.edu.kz");
+        long wifiRequest = json.readTree(mvc.perform(post("/api/requests").header("Authorization", student)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"No Wi-Fi\",\"category\":\"WIFI\",\"priority\":\"LOW\",\"dorm\":\"B\",\"room\":\"108\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        long plumber = 0;
+        for (JsonNode c : json.readTree(mvc.perform(get("/api/categories").header("Authorization", student))
+                .andReturn().getResponse().getContentAsString())) {
+            if (c.get("id").asText().equals("PLUMBING")) plumber = c.get("worker").get("id").asLong();
+        }
+        // a plumber does not fix Wi-Fi
+        mvc.perform(put("/api/requests/" + wifiRequest + "/assignment").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"workerId\":" + plumber + ",\"priority\":\"HIGH\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.fieldErrors.workerId").exists());
+
+        // a finished repair is not handed to anybody again
+        String maya = login("maya.chen@sdu.edu.kz");
+        String timur = login("timur.abenov@sdu.edu.kz");
+        long done = bookPlumber(maya, 12, 9);
+        setStatus(timur, done, "{\"status\":\"IN_PROGRESS\"}").andExpect(status().isOk());
+        setStatus(timur, done, "{\"status\":\"COMPLETED\",\"note\":\"Fixed\"}").andExpect(status().isOk());
+        mvc.perform(put("/api/requests/" + done + "/assignment").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"workerId\":" + plumber + ",\"priority\":\"HIGH\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void anAdministratorOverridingTheStatusCannotCreateAnImpossibleState() throws Exception {
+        String admin = login("admin@sdu.edu.kz");
+        long noWorker = json.readTree(mvc.perform(post("/api/requests").header("Authorization", login("lina.park@sdu.edu.kz"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Needs someone\",\"category\":\"OTHER\",\"priority\":\"LOW\",\"dorm\":\"B\",\"room\":\"203\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        // nobody works on it yet
+        for (String status : new String[]{"ASSIGNED", "IN_PROGRESS", "COMPLETED"}) {
+            setStatus(admin, noWorker, "{\"status\":\"" + status + "\"}").andExpect(status().isBadRequest());
+        }
+        // a repair is confirmed by the student with a rating, not by a drop-down
+        setStatus(admin, noWorker, "{\"status\":\"CONFIRMED\"}").andExpect(status().isBadRequest());
+
+        // sent back to work, a finished repair loses its rating
+        String maya = login("maya.chen@sdu.edu.kz");
+        long id = bookPlumber(maya, 12, 10);
+        String timur = login("timur.abenov@sdu.edu.kz");
+        setStatus(timur, id, "{\"status\":\"IN_PROGRESS\"}").andExpect(status().isOk());
+        setStatus(timur, id, "{\"status\":\"COMPLETED\",\"note\":\"Fixed\"}").andExpect(status().isOk());
+        mvc.perform(post("/api/requests/" + id + "/confirm").header("Authorization", maya)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"rating\":5}")).andExpect(status().isOk());
+        setStatus(admin, id, "{\"status\":\"IN_PROGRESS\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.rating").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.completedAt").value(org.hamcrest.Matchers.nullValue()));
+        // a request that has a worker does not go back to "New"
+        setStatus(admin, id, "{\"status\":\"NEW\"}").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void incidentsTakeOnlyOpenReportsAndWorkingAccounts() throws Exception {
+        String admin = login("admin@sdu.edu.kz");
+        String maya = login("maya.chen@sdu.edu.kz");
+        String timur = login("timur.abenov@sdu.edu.kz");
+        long finished = bookPlumber(maya, 12, 11);
+        setStatus(timur, finished, "{\"status\":\"IN_PROGRESS\"}").andExpect(status().isOk());
+        setStatus(timur, finished, "{\"status\":\"COMPLETED\",\"note\":\"Fixed\"}").andExpect(status().isOk());
+        long worker = 0;
+        for (JsonNode c : json.readTree(mvc.perform(get("/api/categories").header("Authorization", maya))
+                .andReturn().getResponse().getContentAsString())) {
+            if (c.get("id").asText().equals("PLUMBING")) worker = c.get("worker").get("id").asLong();
+        }
+        mvc.perform(post("/api/incidents").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Old repair\",\"location\":\"Dorm A\",\"priority\":\"LOW\",\"workerId\":" + worker
+                                + ",\"requestIds\":[" + finished + "]}"))
+                .andExpect(status().isBadRequest());
     }
 }

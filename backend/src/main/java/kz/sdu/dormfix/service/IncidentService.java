@@ -46,7 +46,9 @@ public class IncidentService {
 
     public IncidentDto create(AuthUser me, CreateIncident dto) {
         User admin = userService.get(me.id());
-        User worker = userService.getWorker(dto.workerId());
+        User worker = activeWorker(dto.workerId());
+        // check every report before anything is saved, so a bad one leaves nothing behind
+        for (Long rid : dto.requestIds()) requireOpenReport(requestService.load(rid));
 
         Incident inc = new Incident();
         inc.setCode(String.format("INC-%02d", incidents.count() + 1));
@@ -109,7 +111,8 @@ public class IncidentService {
 
     public IncidentDto changeWorker(AuthUser me, Long id, Long workerId) {
         Incident inc = load(id);
-        User worker = userService.getWorker(workerId);
+        if (inc.getStatus() == IncidentStatus.RESOLVED) throw ApiException.badRequest(inc.getCode() + " is already resolved");
+        User worker = activeWorker(workerId);
         inc.setWorker(worker);
         inc.setUpdatedAt(Instant.now());
         for (MaintenanceRequest r : inc.getRequests()) {
@@ -121,7 +124,9 @@ public class IncidentService {
 
     public IncidentDto link(AuthUser me, Long id, Long requestId) {
         Incident inc = load(id);
+        if (inc.getStatus() == IncidentStatus.RESOLVED) throw ApiException.badRequest(inc.getCode() + " is already resolved");
         MaintenanceRequest r = requestService.load(requestId);
+        requireOpenReport(r);
         if (r.getIncident() != null && !r.getIncident().getId().equals(id)) {
             throw ApiException.badRequest("This report already belongs to " + r.getIncident().getCode());
         }
@@ -169,6 +174,19 @@ public class IncidentService {
         }
         r.setWorker(worker);
         r.touch();
+    }
+
+    private User activeWorker(Long workerId) {
+        User worker = userService.getWorker(workerId);
+        if (!worker.isActive()) throw ApiException.badRequest(worker.getFullName() + "'s account is deactivated").forField("workerId");
+        return worker;
+    }
+
+    /** Only reports that are still being handled can join an incident; a finished repair stays as it is. */
+    private static void requireOpenReport(MaintenanceRequest r) {
+        if (r.getStatus().isResolved()) {
+            throw ApiException.badRequest(Mapper.number(r) + " is already finished, so it can't be grouped");
+        }
     }
 
     private Incident load(Long id) {

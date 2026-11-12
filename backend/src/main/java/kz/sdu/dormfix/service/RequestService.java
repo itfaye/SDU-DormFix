@@ -71,7 +71,7 @@ public class RequestService {
     // ---------- creating ----------
 
     public RequestDto create(AuthUser me, CreateRequest dto) {
-        if (me.isWorker()) throw ApiException.forbidden("Workers can't create requests");
+        if (!me.isStudent()) throw ApiException.forbidden("Only students can create requests");
         User reporter = userService.get(me.id());
 
         MaintenanceRequest r = new MaintenanceRequest();
@@ -79,8 +79,8 @@ public class RequestService {
         r.setDescription(dto.description() == null ? null : dto.description().trim());
         r.setCategory(dto.category());
         r.setPriority(dto.priority());
-        r.setDorm(dto.dorm().trim());
-        r.setRoom(dto.room().trim());
+        r.setDorm(Locations.dorm(dto.dorm()));
+        r.setRoom(Locations.room(dto.room()));
         r.setReporter(reporter);
 
         r.setPhotoUrls(new ArrayList<>(FileStorageService.requireOwnUploads(dto.photoUrls())));
@@ -128,7 +128,8 @@ public class RequestService {
      * Allowed transitions:
      * worker:  ASSIGNED -> IN_PROGRESS -> COMPLETED
      * student: COMPLETED -> IN_PROGRESS ("not fixed yet")
-     * admin:   any status
+     * admin:   may override the status, but a request without a worker can't be Assigned, In Progress or Completed,
+     *          a request with a worker can't go back to New, and Confirmed needs the student's rating
      */
     public RequestDto changeStatus(AuthUser me, Long id, RequestStatus to, String noteText, List<String> photoUrls) {
         MaintenanceRequest r = loadVisible(me, id);
@@ -142,7 +143,15 @@ public class RequestService {
             case STUDENT -> isReporter(me, r) && from == RequestStatus.COMPLETED && to == RequestStatus.IN_PROGRESS;
         };
         if (!allowed) throw ApiException.forbidden("You can't move this request from " + from.getLabel() + " to " + to.getLabel());
-        if (to == RequestStatus.CONFIRMED && me.isStudent()) throw ApiException.badRequest("Use confirm with a rating");
+        if (to == RequestStatus.CONFIRMED) throw ApiException.badRequest("A repair is confirmed with a rating: use Confirm repair");
+        if (me.isAdmin()) {
+            if (to != RequestStatus.NEW && r.getWorker() == null) {
+                throw ApiException.badRequest("Assign a worker first, then change the status");
+            }
+            if (to == RequestStatus.NEW && r.getWorker() != null) {
+                throw ApiException.badRequest("This request already has a worker. Choose Assigned instead of New");
+            }
+        }
 
         // What was done: required from a worker who finishes a task (US21), optional for anybody else.
         String note = noteText == null ? "" : noteText.trim();
@@ -154,6 +163,12 @@ public class RequestService {
         User actor = userService.get(me.id());
         r.setStatus(to);
         if (to == RequestStatus.COMPLETED) r.setCompletedAt(Instant.now());
+        if (!to.isResolved()) {
+            // sent back to work: the old completion time and rating no longer describe it
+            r.setCompletedAt(null);
+            r.setRating(null);
+            r.setRatingFeedback(null);
+        }
         r.touch();
 
         String text = me.isStudent() ? "The student reported that the problem is not fixed yet."
@@ -199,6 +214,15 @@ public class RequestService {
     public RequestDto assign(AuthUser me, Long id, Assignment dto) {
         MaintenanceRequest r = load(id);
         User worker = userService.getWorker(dto.workerId());
+        if (r.getStatus() == RequestStatus.COMPLETED || r.getStatus() == RequestStatus.CONFIRMED) {
+            throw ApiException.badRequest("This repair is already finished, so it can't be given to a worker again");
+        }
+        if (!worker.isActive()) {
+            throw ApiException.badRequest(worker.getFullName() + "'s account is deactivated").forField("workerId");
+        }
+        if (!worker.getCategories().contains(r.getCategory())) {
+            throw ApiException.badRequest(worker.getFullName() + " doesn't handle " + r.getCategory().getLabel()).forField("workerId");
+        }
         boolean hasVisit = dto.visitDate() != null || dto.visitHour() != null;
         if (hasVisit) {
             rules.validate(dto.visitDate(), dto.visitHour());

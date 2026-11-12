@@ -95,8 +95,8 @@ public class AuthService {
         }
         u.setFullName(req.fullName().trim());
         u.setPasswordHash(encoder.encode(req.password()));
-        u.setDorm(req.dorm().trim());
-        u.setRoom(req.room().trim());
+        u.setDorm(Locations.dorm(req.dorm()));
+        u.setRoom(Locations.livingRoom(req.room()));
         u.setEmailVerified(!confirm);
         u = users.save(u);
 
@@ -245,8 +245,8 @@ public class AuthService {
             if (dto.dorm() == null || dto.dorm().isBlank() || dto.room() == null || dto.room().isBlank()) {
                 throw ApiException.badRequest("Dorm and room are required for students");
             }
-            u.setDorm(dto.dorm().trim());
-            u.setRoom(dto.room().trim());
+            u.setDorm(Locations.dorm(dto.dorm()));
+            u.setRoom(Locations.livingRoom(dto.room()));
         }
         return Mapper.user(u);
     }

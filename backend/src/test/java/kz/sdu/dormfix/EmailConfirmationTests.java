@@ -47,7 +47,7 @@ class EmailConfirmationTests {
     private ResultActions register(String email, String password) throws Exception {
         return mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"fullName\":\"New Student\",\"email\":\"" + email + "\",\"password\":\"" + password
-                        + "\",\"dorm\":\"A\",\"room\":\"1\"}"));
+                        + "\",\"dorm\":\"A\",\"room\":\"101\"}"));
     }
 
     private ResultActions login(String email, String password) throws Exception {

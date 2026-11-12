@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DormField, RoomField } from "../components/LocationFields.jsx";
 import Icon from "../components/Icon.jsx";
 import { ErrorBox, FieldError, PageHead } from "../components/ui.jsx";
 import { useAuth } from "../auth.jsx";
@@ -42,8 +43,8 @@ export default function Profile() {
           </label>
           {isStudent && (
             <div className="fgrid">
-              <label className={`fbox ${fields.dorm ? "bad" : ""}`}><span>Dorm</span><input required maxLength={10} value={f.dorm} onChange={(e) => setF({ ...f, dorm: e.target.value })} /><FieldError error={fields.dorm} /></label>
-              <label className={`fbox ${fields.room ? "bad" : ""}`}><span>Room</span><input required maxLength={20} value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} /><FieldError error={fields.room} /></label>
+              <DormField value={f.dorm} onChange={(v) => setF({ ...f, dorm: v })} error={fields.dorm} />
+              <RoomField living value={f.room} onChange={(v) => setF({ ...f, room: v })} error={fields.room} />
             </div>
           )}
           {user.role !== "ADMIN" && (

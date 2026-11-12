@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { DormField, RoomField } from "../components/LocationFields.jsx";
 import Icon from "../components/Icon.jsx";
 import { ErrorBox, FieldError } from "../components/ui.jsx";
 import { api } from "../api.js";
@@ -267,8 +268,8 @@ export default function Login() {
 
               {mode === "register" && (
                 <div className="fgrid">
-                  <label className={`fbox ${fields.dorm ? "bad" : ""}`}><span>Dorm</span><input required value={form.dorm} onChange={set("dorm")} placeholder="A" /><FieldError error={fields.dorm} /></label>
-                  <label className={`fbox ${fields.room ? "bad" : ""}`}><span>Room</span><input required value={form.room} onChange={set("room")} placeholder="214" /><FieldError error={fields.room} /></label>
+                  <DormField value={form.dorm} onChange={(v) => setForm({ ...form, dorm: v })} error={fields.dorm} />
+                  <RoomField living value={form.room} onChange={(v) => setForm({ ...form, room: v })} error={fields.room} />
                 </div>
               )}
 

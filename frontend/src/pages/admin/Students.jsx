@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Empty, ErrorBox, FieldError, Loading, Modal, PageHead, Stat } from "../../components/ui.jsx";
 import { api, download } from "../../api.js";
+import { DormField, RoomField } from "../../components/LocationFields.jsx";
+import { roomError } from "../../rooms.js";
 import Icon from "../../components/Icon.jsx";
 import { Pager, usePager } from "../../components/Pager.jsx";
 import { useApi } from "../../hooks.js";
@@ -16,8 +18,9 @@ function EditStudent({ student, dorms, onClose, onSaved }) {
 
   const save = async (e) => {
     e.preventDefault();
-    if (!f.dorm.trim() || !f.room.trim()) {
-      setFields({ dorm: f.dorm.trim() ? undefined : "Enter the dormitory", room: f.room.trim() ? undefined : "Enter the room" });
+    const roomProblem = roomError(f.room, { living: true });
+    if (!f.dorm || roomProblem) {
+      setFields({ dorm: f.dorm ? undefined : "Choose the dormitory", room: roomProblem || undefined });
       return;
     }
     setBusy(true);
@@ -26,7 +29,7 @@ function EditStudent({ student, dorms, onClose, onSaved }) {
     try {
       await api(`/admin/students/${student.id}`, {
         method: "PUT",
-        body: { dorm: f.dorm.trim(), room: f.room.trim(), active: f.active },
+        body: { dorm: f.dorm, room: f.room, active: f.active },
       });
       onSaved(f.active === student.active ? "Account saved" : f.active ? "Account reactivated" : "Account deactivated");
     } catch (err) {
@@ -43,15 +46,8 @@ function EditStudent({ student, dorms, onClose, onSaved }) {
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <div className="fgrid">
-          <label className={`fbox ${fields.dorm ? "bad" : ""}`}><span>Dormitory</span>
-            <input value={f.dorm} maxLength={10} list="dorm-options" onChange={(e) => setF({ ...f, dorm: e.target.value })} />
-            <datalist id="dorm-options">{dorms.map((d) => <option key={d} value={d} />)}</datalist>
-            <FieldError error={fields.dorm} />
-          </label>
-          <label className={`fbox ${fields.room ? "bad" : ""}`}><span>Room</span>
-            <input value={f.room} maxLength={20} onChange={(e) => setF({ ...f, room: e.target.value })} />
-            <FieldError error={fields.room} />
-          </label>
+          <DormField label="Dormitory" value={f.dorm} onChange={(v) => setF({ ...f, dorm: v })} error={fields.dorm} />
+          <RoomField living value={f.room} onChange={(v) => setF({ ...f, room: v })} error={fields.room} />
         </div>
         <label className="fbox"><span>Account status</span>
           <select value={f.active ? "active" : "off"} onChange={(e) => setF({ ...f, active: e.target.value === "active" })}>

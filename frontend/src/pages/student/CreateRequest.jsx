@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { DormField, RoomField } from "../../components/LocationFields.jsx";
+import { roomError } from "../../rooms.js";
 import Icon from "../../components/Icon.jsx";
 import { ErrorBox, FieldError, Loading, PageHead, Segmented, SlotPicker } from "../../components/ui.jsx";
 import { useAuth } from "../../auth.jsx";
@@ -28,7 +30,7 @@ export default function CreateRequest() {
   const set = (patch) => setF((prev) => ({ ...prev, ...patch }));
   const worker = categories.data?.find((c) => c.id === f.category)?.worker;
   const booking = worker && f.when === "book";
-  const valid = f.category && f.title.trim() && f.dorm.trim() && f.room.trim() && (!booking || f.hour != null);
+  const valid = f.category && f.title.trim() && f.dorm && !roomError(f.room) && (!booking || f.hour != null);
 
   const submit = async () => {
     setBusy(true);
@@ -83,8 +85,8 @@ export default function CreateRequest() {
                       value={f.description} onChange={(e) => set({ description: e.target.value })} />
           </label>
           <div className="fgrid">
-            <label className={`fbox ${fields.dorm ? "bad" : ""}`}><span>Dorm *</span><input maxLength={10} value={f.dorm} onChange={(e) => set({ dorm: e.target.value })} /><FieldError error={fields.dorm} /></label>
-            <label className={`fbox ${fields.room ? "bad" : ""}`}><span>Room *</span><input maxLength={20} value={f.room} onChange={(e) => set({ room: e.target.value })} /><FieldError error={fields.room} /></label>
+            <DormField label="Dorm *" value={f.dorm} onChange={(v) => set({ dorm: v })} error={fields.dorm} />
+            <RoomField label="Room *" value={f.room} onChange={(v) => set({ room: v })} error={fields.room} />
           </div>
           <span className="lbl">Photos (optional)</span>
           <p className="cs" style={{ marginTop: 0 }}>A photo helps the specialist bring the right tools.</p>
