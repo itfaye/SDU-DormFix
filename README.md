@@ -419,3 +419,14 @@ With any of these the backend can call SDU from a new `SduPortalAuthProvider` me
 
 ---
 SDU University · Project Management course · 2026
+
+## Deployment (Render)
+
+The site can run as one container (the React app is bundled into the API) plus a PostgreSQL database, described in `render.yaml` and `render.Dockerfile`.
+
+1. Push the repository to GitHub.
+2. Sign in at https://render.com with GitHub, choose **New → Blueprint**, pick this repository and press **Apply**.
+3. Wait for the first build (about 5–8 minutes). The address is shown on the service page, e.g. `https://sdu-dormfix.onrender.com`.
+4. Optional settings are in the service's *Environment* tab: `ANTHROPIC_API_KEY` (AI chat check) and the `SPRING_MAIL_*` / `MAIL_FROM` values from `.env.example` (e-mails).
+
+Notes for the free plan: the service goes to sleep after 15 minutes without visitors and needs about a minute to wake up (open it before a demo); the free database is deleted after 30 days; uploaded photos are kept only until the next restart. The demo accounts (`SEED_DEMO_DATA=true`) all use the password `password123` and the sign-in page shows them, so do not publish the address widely: set `SEED_DEMO_DATA` to `false` for a site with real users.

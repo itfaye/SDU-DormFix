@@ -1,0 +1,38 @@
+# Render Blueprint: one web service (site + API in one container) and one PostgreSQL database.
+# Render dashboard -> New -> Blueprint -> pick this repository -> Apply.
+services:
+  - type: web
+    name: sdu-dormfix
+    runtime: docker
+    dockerfilePath: ./render.Dockerfile
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: DB_HOST
+        fromDatabase: { name: dormfix-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: dormfix-db, property: port }
+      - key: DB_NAME
+        fromDatabase: { name: dormfix-db, property: database }
+      - key: DB_USER
+        fromDatabase: { name: dormfix-db, property: user }
+      - key: DB_PASSWORD
+        fromDatabase: { name: dormfix-db, property: password }
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SEED_DEMO_DATA
+        value: "true"
+      - key: UPLOADS_DIR
+        value: /tmp/uploads
+      # So that the app knows the request came over HTTPS (HSTS, links)
+      - key: SERVER_FORWARD_HEADERS_STRATEGY
+        value: framework
+      # Optional: e-mail (see .env.example) and the AI chat check
+      - key: ANTHROPIC_API_KEY
+        sync: false
+
+databases:
+  - name: dormfix-db
+    plan: free
+    databaseName: dormfix
+    user: dormfix

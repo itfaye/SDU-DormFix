@@ -1,0 +1,8 @@
+.git
+**/node_modules
+**/target
+**/dist
+backend/uploads
+docs
+prototype
+.env

@@ -18,6 +18,8 @@ import org.springframework.security.web.header.writers.DelegatingRequestMatcherH
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -32,6 +34,11 @@ import java.util.List;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    /** Only our own scripts run; Google Fonts is the only outside source (Inter); styles stay inline for React. */
+    private static final String SITE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            + "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; "
+            + "base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, JwtService jwtService, UserRepository users) throws Exception {
         http
@@ -43,6 +50,11 @@ public class SecurityConfig {
                     h.permissionsPolicy(p -> p.policy("camera=(), microphone=(), geolocation=(), payment=()"));
                     // Sent only on HTTPS requests (behind a proxy: when it forwards X-Forwarded-Proto).
                     h.httpStrictTransportSecurity(s -> s.maxAgeInSeconds(31_536_000).includeSubDomains(true));
+                    // The website itself (served by the API in a single-container deployment) gets the same policy nginx gives it.
+                    h.addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                            new NegatedRequestMatcher(new OrRequestMatcher(new AntPathRequestMatcher("/api/**"),
+                                    new AntPathRequestMatcher("/uploads/**"), new AntPathRequestMatcher("/h2-console/**"))),
+                            new StaticHeadersWriter("Content-Security-Policy", SITE_CSP)));
                     // An uploaded file is only ever shown as a picture: nothing in it may run or load anything.
                     h.addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(new AntPathRequestMatcher("/uploads/**"),
                             new StaticHeadersWriter("Content-Security-Policy", "default-src 'none'; sandbox")));
@@ -56,7 +68,9 @@ public class SecurityConfig {
                                 "/api/auth/verify-email", "/api/auth/resend-verification",
                                 "/error", "/h2-console/**", "/uploads/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .anyRequest().authenticated())
+                        .requestMatchers("/api/**").authenticated()
+                        // pages and files of the website (when it is served by the API itself) are public
+                        .anyRequest().permitAll())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) -> writeError(res, 401, "Please sign in"))
                         .accessDeniedHandler((req, res, ex) -> writeError(res, 403, "You don't have access to this action")))
