@@ -7,6 +7,7 @@ import kz.sdu.dormfix.domain.Role;
 import kz.sdu.dormfix.domain.User;
 import kz.sdu.dormfix.dto.Dtos.*;
 import kz.sdu.dormfix.exception.ApiException;
+import kz.sdu.dormfix.moderation.ModerationService;
 import kz.sdu.dormfix.repository.DirectMessageRepository;
 import kz.sdu.dormfix.repository.MaintenanceRequestRepository;
 import org.springframework.stereotype.Service;
@@ -35,12 +36,16 @@ public class MessageService {
     private final UserService userService;
     private final NotificationService notifications;
 
+    private final ModerationService moderation;
+
     public MessageService(DirectMessageRepository messages, MaintenanceRequestRepository requests,
-                          UserService userService, NotificationService notifications) {
+                          UserService userService, NotificationService notifications,
+                          ModerationService moderation) {
         this.messages = messages;
         this.requests = requests;
         this.userService = userService;
         this.notifications = notifications;
+        this.moderation = moderation;
     }
 
     /**
@@ -75,6 +80,7 @@ public class MessageService {
         if (!student.isActive()) throw ApiException.badRequest("This student's account is deactivated");
         String text = dto.text() == null ? "" : dto.text().trim();
         if (text.isEmpty()) throw ApiException.badRequest("Write a message first");
+        moderation.check(me.id(), ModerationService.Channel.DIRECT, text);
 
         MaintenanceRequest request = null;
         if (dto.requestId() != null) {

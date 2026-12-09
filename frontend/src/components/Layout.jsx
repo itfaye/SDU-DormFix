@@ -28,6 +28,7 @@ const NAV = {
     ["/workers", "Workers & Schedule", "wrench"],
     ["/students", "Students", "users"],
     ["/statistics", "Statistics", "chart"],
+    ["/moderation", "Chat moderation", "shield"],
     ["/notifications", "Notifications", "bell"],
     ["/chat", "Chat", "chat"],
   ],

@@ -121,10 +121,11 @@ main{padding:28px 32px 56px;min-width:0;max-width:1240px}
 .card .cs{color:var(--ink-2);font-size:12px;margin:2px 0 14px}
 .stack{display:flex;flex-direction:column;gap:16px}
 .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .split{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
 @media (max-width:1100px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:640px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
 .stat span{font-size:12px;color:var(--ink-2)}
 .stat b{display:block;font-size:26px;font-weight:700;margin:8px 0 2px;letter-spacing:-.01em}

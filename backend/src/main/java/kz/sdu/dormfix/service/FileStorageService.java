@@ -71,6 +71,19 @@ public class FileStorageService {
         return null;
     }
 
+    /** Removes uploaded photos from the disk (used when the requests they belong to are deleted). Never throws. */
+    public void delete(java.util.Collection<String> urls) {
+        for (String u : urls) {
+            if (u == null || !OWN_UPLOAD.matcher(u).matches()) continue;
+            try {
+                Path file = root.resolve(u.substring("/uploads/".length())).normalize();
+                if (file.startsWith(root)) Files.deleteIfExists(file);
+            } catch (IOException | RuntimeException ignored) {
+                // a photo that cannot be removed now is not worth failing the deletion
+            }
+        }
+    }
+
     /**
      * Photo URLs sent by the client must be files uploaded through this service. Anything else
      * (external addresses, "javascript:" and so on) would be shown to other users, so it is rejected.

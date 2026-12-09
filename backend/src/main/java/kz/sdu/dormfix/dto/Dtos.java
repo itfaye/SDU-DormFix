@@ -132,6 +132,11 @@ public final class Dtos {
             Integer visitHour,
             Priority priority) {}
 
+    /** Bulk deletion of finished requests: by ids, or by age. {@code dryRun} only counts. */
+    public record Purge(List<Long> ids, Integer olderThanDays, boolean includeCompleted, boolean dryRun) {}
+
+    public record PurgeResult(int count, boolean deleted) {}
+
     public record Comment(@NotBlank @Size(max = 2000) String text, List<String> photoUrls) {}
 
     public record UpdateDto(Long id, String text, UpdateType type,
@@ -190,6 +195,9 @@ public final class Dtos {
 
     public record ChatMessageDto(Long id, String text, Long authorId, String authorName,
                                  Role authorRole, String authorRoom, Instant createdAt) {}
+
+    public record ModerationEventDto(Long id, Long userId, String userName, Role userRole, String userRoom,
+                                     String channel, String text, String reason, Instant createdAt) {}
 
     public record CreateNotice(@NotBlank @Size(max = 120) String title, @Size(max = 500) String body) {}
 

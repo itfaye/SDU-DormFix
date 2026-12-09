@@ -4,6 +4,7 @@ import kz.sdu.dormfix.config.AuthUser;
 import kz.sdu.dormfix.domain.*;
 import kz.sdu.dormfix.dto.Dtos.*;
 import kz.sdu.dormfix.exception.ApiException;
+import kz.sdu.dormfix.moderation.ModerationService;
 import kz.sdu.dormfix.repository.DirectMessageRepository;
 import kz.sdu.dormfix.repository.MaintenanceRequestRepository;
 import kz.sdu.dormfix.repository.NotificationRepository;
@@ -31,10 +32,15 @@ public class RequestService {
     private final UserService userService;
     private final NotificationService notifications;
     private final BookingRules rules;
+    private final ModerationService moderation;
+    private final FileStorageService files;
 
     public RequestService(MaintenanceRequestRepository requests, RequestUpdateRepository updates,
                           NotificationRepository notificationRepo, DirectMessageRepository directMessages, UserService userService,
-                          NotificationService notifications, BookingRules rules) {
+                          NotificationService notifications, BookingRules rules, ModerationService moderation,
+                          FileStorageService files) {
+        this.moderation = moderation;
+        this.files = files;
         this.requests = requests;
         this.updates = updates;
         this.notificationRepo = notificationRepo;
@@ -267,15 +273,67 @@ public class RequestService {
         if (r.getWorker() != null && r.getStatus().isActive()) {
             notifications.notify(r.getWorker(), "Visit cancelled", r.getTitle() + " · Dorm " + r.getDorm() + ", room " + r.getRoom(), null);
         }
+        remove(r);
+    }
+
+    /**
+     * Deletes finished requests for good, so they are not stored any more (administrators only).
+     * <ul>
+     *   <li>With {@code ids}: exactly those requests, which must all be finished (Completed or Confirmed);</li>
+     *   <li>otherwise: every Confirmed request (and Completed ones too with {@code includeCompleted}) that was
+     *       finished more than {@code olderThanDays} days ago.</li>
+     * </ul>
+     * With {@code dryRun} nothing is deleted and only the number is returned.
+     */
+    public PurgeResult purge(AuthUser me, Purge dto) {
+        if (!me.isAdmin()) throw ApiException.forbidden("Only administrators can delete finished requests");
+        List<MaintenanceRequest> victims;
+        if (dto.ids() != null && !dto.ids().isEmpty()) {
+            victims = new ArrayList<>();
+            for (Long id : new java.util.LinkedHashSet<>(dto.ids())) {
+                MaintenanceRequest r = load(id);
+                if (!r.getStatus().isResolved()) {
+                    throw ApiException.badRequest(Mapper.number(r) + " is still " + r.getStatus().getLabel()
+                            + ". Only finished requests can be deleted this way.");
+                }
+                victims.add(r);
+            }
+        } else {
+            int days = dto.olderThanDays() == null ? 0 : Math.max(0, dto.olderThanDays());
+            Instant before = Instant.now().minus(java.time.Duration.ofDays(days));
+            victims = requests.findAll().stream()
+                    .filter(r -> r.getStatus() == RequestStatus.CONFIRMED
+                            || (dto.includeCompleted() && r.getStatus() == RequestStatus.COMPLETED))
+                    .filter(r -> (r.getCompletedAt() != null ? r.getCompletedAt() : r.getUpdatedAt()).isBefore(before))
+                    .toList();
+        }
+        if (!dto.dryRun()) {
+            // the bulk queries inside remove() clear the persistence context, so reload each request before removing it
+            victims.stream().map(MaintenanceRequest::getId).toList().forEach(id -> remove(load(id)));
+        }
+        return new PurgeResult(victims.size(), !dto.dryRun());
+    }
+
+    /** Removes a request with everything that hangs on it: comments, notifications, links and uploaded photos. */
+    private void remove(MaintenanceRequest r) {
+        List<String> photos = new ArrayList<>(r.getPhotoUrls());
+        r.getUpdates().forEach(u -> photos.addAll(u.getPhotoUrls()));
         if (r.getIncident() != null) r.getIncident().getRequests().remove(r);
         notificationRepo.deleteByRequestId(r.getId());
         directMessages.detachRequest(r.getId());
         requests.delete(r);
+        requests.flush(); // the next bulk query clears the context and would drop a pending delete
+        // Files are removed only once the database change has really been committed.
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override public void afterCommit() { files.delete(photos); }
+                });
     }
 
     public UpdateDto comment(AuthUser me, Long id, String text, List<String> photoUrls) {
     MaintenanceRequest r = loadVisible(me, id);
     User author = userService.get(me.id());
+    moderation.check(me.id(), ModerationService.Channel.COMMENT, text.trim());
     RequestUpdate u = addUpdate(r, author, UpdateType.COMMENT, text.trim(), FileStorageService.requireOwnUploads(photoUrls));
     String title = "New comment from " + author.getFullName();
     if (!isReporter(me, r)) notifications.notify(r.getReporter(), title, r.getTitle(), r.getId());

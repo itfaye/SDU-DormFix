@@ -6,6 +6,7 @@ import kz.sdu.dormfix.domain.ChatMessage;
 import kz.sdu.dormfix.domain.Notice;
 import kz.sdu.dormfix.dto.Dtos.*;
 import kz.sdu.dormfix.repository.ChatMessageRepository;
+import kz.sdu.dormfix.moderation.ModerationService;
 import kz.sdu.dormfix.repository.NoticeRepository;
 import kz.sdu.dormfix.service.Mapper;
 import kz.sdu.dormfix.service.NotificationService;
@@ -30,12 +31,16 @@ public class CommunityController {
     private final NotificationService notifications;
     private final UserService userService;
 
+    private final ModerationService moderation;
+
     public CommunityController(ChatMessageRepository chat, NoticeRepository notices,
-                               NotificationService notifications, UserService userService) {
+                               NotificationService notifications, UserService userService,
+                               ModerationService moderation) {
         this.chat = chat;
         this.notices = notices;
         this.notifications = notifications;
         this.userService = userService;
+        this.moderation = moderation;
     }
 
     // ---------- chat (the client polls with ?afterId= to get only new messages) ----------
@@ -57,9 +62,11 @@ public class CommunityController {
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
     public ChatMessageDto send(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody SendMessage dto) {
+        String text = dto.text().trim();
+        moderation.check(me.id(), ModerationService.Channel.CHAT, text);
         ChatMessage m = new ChatMessage();
         m.setAuthor(userService.get(me.id()));
-        m.setText(dto.text().trim());
+        m.setText(text);
         return Mapper.chat(chat.save(m));
     }
 

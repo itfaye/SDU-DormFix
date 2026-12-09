@@ -2,6 +2,7 @@ package kz.sdu.dormfix.web;
 
 import jakarta.validation.Valid;
 import kz.sdu.dormfix.dto.Dtos.*;
+import kz.sdu.dormfix.moderation.ModerationService;
 import kz.sdu.dormfix.service.AdminService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -19,14 +20,22 @@ import java.util.List;
 public class AdminController {
 
     private final AdminService service;
+    private final ModerationService moderation;
 
-    public AdminController(AdminService service) {
+    public AdminController(AdminService service, ModerationService moderation) {
         this.service = service;
+        this.moderation = moderation;
     }
 
     @GetMapping("/stats")
     public StatsDto stats(@RequestParam(defaultValue = "7") int days) {
         return service.stats(days);
+    }
+
+    /** Messages refused by chat moderation, newest first. */
+    @GetMapping("/moderation")
+    public List<ModerationEventDto> moderation() {
+        return moderation.recent();
     }
 
     @GetMapping("/students")

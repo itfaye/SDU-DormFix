@@ -3,8 +3,8 @@
 
 | | |
 |---|---|
-| **Version** | 1.2 |
-| **Date** | November 12, 2026 |
+| **Version** | 1.3 |
+| **Date** | December 10, 2026 |
 | **Status** | Updated to match the implemented system |
 | **Course project** | 15 weeks, development weeks 6–15 |
 
@@ -307,6 +307,10 @@ The system shall link the student to an existing active common-area issue withou
 ### 3.4 Request management (administrator)
 
 
+#### Clean-up of finished requests
+
+An administrator can delete finished requests (Completed or Confirmed) permanently, so that they are not stored any more: the ticked ones, or all finished before a chosen age. Active requests can never be removed this way. The system shows how many requests will be deleted and asks for confirmation; the comments, notifications and uploaded photos of those requests are deleted too. Acceptance tests: `PurgeTest`.
+
 #### FR-ADM-01 View All Requests
 
 **Source:** US9 · **Actor:** Dormitory Administrator · **Priority:** High · **Sprint:** 2 · **Estimate:** 4
@@ -532,6 +536,22 @@ The system shall deliver text messages between the student and the dormitory adm
 
 ---
 
+#### FR-CHAT-02 Chat moderation
+
+**Source:** Course supervisor request · **Actor:** All roles · **Priority:** Medium · **Sprint:** 5
+
+> As the dormitory office, we want obscene and offensive messages to be stopped before anyone sees them, so that the chats stay respectful.
+
+The system shall check every message written in the dorm chat, in the private chat and in comments on a request. A message that breaks the rules is not saved and not delivered; the author sees *Message not sent: it breaks the chat rules. Please avoid obscene or offensive language.* and keeps the text in the box, so it can be rewritten.
+
+- **Level 1, word filter (always on):** obscene words in Russian, Kazakh and English, also transliterated (*blyat*, *suka*). It sees through stretched letters (*хууууй*), spaces and dots between letters (*х у й*), mask characters (*х\*й*) and look-alike letters or digits (Latin *x*, *y*; *3* for *з*). It checks whole words, so harmless words that merely contain a bad stem (*мандарин*, *педикюр*, *скипидар*) are allowed.
+- **Level 2, AI check (optional):** when an Anthropic API key is configured, a small language model (Claude Haiku) also judges messages the word filter let through: insults, threats, hate speech and disguised words. Its answer is one short line, so a check costs a fraction of a tenge. Without a key, or if the service fails, the message is judged by the word filter alone and the chat keeps working.
+- **Records for the office:** every refused message is saved with its author, the place (dorm chat, private chat, request comment), the reason and the time. Administrators see them on *Chat moderation* (the latest 100, newest first, with the number of repeat offenders). Other roles cannot read them.
+- **Privacy:** the text of a message goes to the AI service only when the AI check is switched on and the word filter has not already refused it.
+- **Acceptance tests:** `ProfanityFilterTest` (word filter, false positives), `ModerationTest` (API, AI level with a stand-in, administrator log)
+
+---
+
 ## 4. Request lifecycle
 
 Every request has exactly one status at a time. Only the transitions below are allowed. Each transition is stored in the request’s history with the actor and a timestamp, and it triggers a notification to the student (FR-NOT-01).
@@ -678,6 +698,7 @@ erDiagram
 | Message | sender, recipient or conversation, optional request, text, read flag, timestamp (private chat between a student and the office; the dorm chat is stored separately) |
 | PasswordResetToken | user, token hash, expiry, used flag |
 | EmailVerificationToken | user, token hash, expiry, used flag |
+| ModerationEvent | user, place (dorm chat / private chat / request comment), refused text, reason (word filter / AI category), timestamp |
 
 ---
 
@@ -748,6 +769,7 @@ The detailed tasks for each sprint are on the *Sprint Plan* and *Sprint Backlog*
 | 8 | The SDU portal protects its password reset with a CAPTCHA, so DormFix cannot reset an SDU ID password for the student. | FR-AUTH-05 | **Open.** Needs an agreement with SDU IT (an official API or an OAuth sign-in). Until then DormFix links to the portal. |
 | 9 | Real e-mail delivery depends on the SMTP account the team configures. | FR-AUTH-01, FR-AUTH-05 | **Open.** To be confirmed on the deployed environment in Sprint 5. |
 | 10 | Deployment and the final test run are planned for Sprint 5. | Section 8 | **Open.** |
+| 11 | The AI level of chat moderation needs an Anthropic API key and sends message text to an external service. | FR-CHAT-02 | **Open.** The key is added on the deployed environment; the team and the dormitory office should agree that message texts may be sent to the service. Without a key the word filter works alone. |
 
 ---
 
@@ -758,3 +780,4 @@ The detailed tasks for each sprint are on the *Sprint Plan* and *Sprint Backlog*
 | 1.0 | 2026-10-21 | First version, based on 29 user stories, the Figma design and the sprint plan |
 | 1.1 | 2026-11-12 | Brought in line with the implemented system: SDU ID sign-in, e-mail confirmation, sign-in limits and security headers, 10 MB photos (JPG, PNG, WEBP, GIF), worker completion summary and photo, rating comment, worker availability and account management, phone number and password change, CSV export, private chat rules, the US26 approach, light and dark themes. Closed open issues 1–7 and added 8–10. |
 | 1.2 | 2026-11-12 | Room numbering (section 2.6) with validation in every form and on the server; dormitories A, B, C and D. Consistency rules found by the bug audit: only students create requests; an administrator can assign only a worker who handles the category and has an active account, and cannot give a finished repair to a worker again; a status override cannot create a request without a worker in progress or a confirmed repair without a rating; incidents take only open reports. |
+| 1.3 | 2026-12-10 | Deleting finished requests for good (administrator clean-up, photos removed with them). Chat moderation (FR-CHAT-02): a word filter and an optional AI check for the dorm chat, the private chat and request comments, with a log of refused messages for administrators. Added open issue 11. |

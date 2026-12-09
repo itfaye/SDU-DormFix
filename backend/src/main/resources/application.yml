@@ -39,4 +39,10 @@ app:
   # auto = only when SMTP is configured, true = always, false = never
   email-verification: ${EMAIL_VERIFICATION:auto}
   seed-demo-data: ${SEED_DEMO_DATA:true}
+  # Chat moderation: a word filter always, plus an AI check when an Anthropic API key is set
+  moderation:
+    enabled: ${MODERATION_ENABLED:true}
+    anthropic-api-key: ${ANTHROPIC_API_KEY:}
+    model: ${MODERATION_MODEL:claude-haiku-5-5}
+    timeout-seconds: ${MODERATION_TIMEOUT_SECONDS:6}
   uploads-dir: ${UPLOADS_DIR:uploads}

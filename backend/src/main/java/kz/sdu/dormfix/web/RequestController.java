@@ -62,6 +62,12 @@ public class RequestController {
         service.delete(me, id);
     }
 
+    /** Administrators: delete finished requests for good (by ids, or by age), or only count them with dryRun. */
+    @PostMapping("/purge")
+    public PurgeResult purge(@AuthenticationPrincipal AuthUser me, @RequestBody Purge dto) {
+        return service.purge(me, dto);
+    }
+
     @GetMapping("/{id}/updates")
     public List<UpdateDto> updates(@AuthenticationPrincipal AuthUser me, @PathVariable Long id) {
         return service.updates(me, id);

@@ -21,6 +21,7 @@ import NewIncident from "./pages/admin/NewIncident.jsx";
 import Workers from "./pages/admin/Workers.jsx";
 import Students from "./pages/admin/Students.jsx";
 import Statistics from "./pages/admin/Statistics.jsx";
+import Moderation from "./pages/admin/Moderation.jsx";
 
 function RequireAuth({ children, roles }) {
   const { user, ready } = useAuth();
@@ -55,6 +56,7 @@ export default function App() {
         <Route path="/workers" element={<RequireAuth roles={["ADMIN"]}><Workers /></RequireAuth>} />
         <Route path="/students" element={<RequireAuth roles={["ADMIN"]}><Students /></RequireAuth>} />
         <Route path="/statistics" element={<RequireAuth roles={["ADMIN"]}><Statistics /></RequireAuth>} />
+        <Route path="/moderation" element={<RequireAuth roles={["ADMIN"]}><Moderation /></RequireAuth>} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/chat" element={<Chat />} />
         <Route path="/profile" element={<Profile />} />

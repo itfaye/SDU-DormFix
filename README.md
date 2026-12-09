@@ -81,7 +81,7 @@ cd backend
 mvn test
 ```
 
-The integration tests start the app on H2 and check sign-in, access rules, double-booking protection, the status workflow, the statistics (`US25QATest`) and the CSV exports.
+The integration tests start the app on H2 and check sign-in, access rules, double-booking protection, the status workflow, the statistics (`US25QATest`), the CSV exports and the chat moderation (`ModerationTest`). `ProfanityFilterTest` checks the word filter on its own, including words it must not block.
 
 Frontend unit and component tests (Vitest, React Testing Library, jsdom):
 
@@ -112,16 +112,18 @@ They cover the API client (errors, field errors, sign-out on an expired token), 
 
 ### Dormitory administrator
 - Dashboard: key numbers, requests by category and status, unassigned and urgent reports.
-- **All requests**: search, filters, assign or reschedule a worker, change priority or status, delete.
+- **All requests**: search, filters, assign or reschedule a worker, change priority or status, delete. **Clean up**: delete finished requests for good, either the ticked ones or all older than 7 / 30 / 90 / 180 days (Confirmed only, or also Completed ones the student has not confirmed). The screen shows how many will go and asks first; comments, notifications and uploaded photos are removed with them.
 - **Incidents**: group reports that share one cause (e.g. a Wi‑Fi outage on a floor). Resolving the incident completes every linked report and notifies the students.
 - **Workers & schedule**: booked slots per worker per day, performance and ratings. **Edit a worker**: name, specialty, categories, *available for booking* (holiday, sick leave: students no longer see them, you can still assign by hand), deactivate or reactivate the account, and issue a **new temporary password**.
 - **Students**: resident directory with request history.
+- **Chat moderation**: messages the chats refused for obscene or offensive language, with author, place and reason.
 - **Statistics**: requests per day, resolution rate, average repair time, worker performance, **CSV export**.
 - **Campus notices** shown on student dashboards and sent as notifications.
 
 ### Everyone
 - **Dorm chat** shared by residents, workers and the dormitory office.
 - **Private chat** (students and administrators): every student has one conversation with the dormitory office, all administrators share one inbox with unread counters, messages can be linked to a request, and the sender sees "Sent" / "Read". Workers only use the shared dorm chat.
+- **Chat moderation**: obscene or offensive messages are stopped before they are sent (dorm chat, private chat and request comments). See [Chat moderation](#chat-moderation).
 - **Notifications** for bookings, status changes, comments and notices.
 
 ## Request workflow
@@ -223,6 +225,8 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 | POST | `/api/notifications/read-all` | signed in | Mark all as read |
 | GET | `/api/admin/stats?days=` | admin | Statistics |
 | GET | `/api/admin/stats/export?days=` | admin | CSV report |
+| POST | `/api/requests/purge` | admin | Delete finished requests for good: `{ids}` or `{olderThanDays, includeCompleted}`; `dryRun: true` only counts |
+| GET | `/api/admin/moderation` | admin | Messages refused by chat moderation (latest 100) |
 | GET | `/api/admin/students` | admin | Student directory |
 | GET | `/api/admin/students/export` | admin | Student directory as CSV |
 | GET | `/api/admin/workers` | admin | Every worker with e-mail, availability and account status |
@@ -245,8 +249,24 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 | `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH` / `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE` | empty | Set both to `true` for most providers (Gmail, Office 365) |
 | `MAIL_FROM` | `no-reply@dormfix.local` | Sender address of the e-mails |
 | `EMAIL_VERIFICATION` | `auto` | Must new students confirm their e-mail before signing in? `auto` = only when SMTP is configured, `true` = always, `false` = never |
+| `ANTHROPIC_API_KEY` | empty | Turns on the AI level of chat moderation (see below). Without it only the word filter works |
+| `MODERATION_MODEL` | `claude-haiku-5-5` | Model used for the AI check |
+| `MODERATION_ENABLED` | `true` | `false` switches chat moderation off completely |
 | `app.security.login-max-attempts` | `5` | Wrong passwords per account and address before sign-in is blocked (`login-window-minutes`, default 15; `login-max-attempts-per-address`, default 30) |
 | `VITE_API_URL` (frontend) | empty | Backend URL if it's on another host |
+
+### Chat moderation
+
+Every message in the dorm chat, the private chat and in request comments is checked before it is saved. A message that breaks the rules is not sent; the author sees a warning and keeps the text, and the refusal is recorded for administrators (page *Chat moderation*).
+
+| Level | What it does | Needs |
+|---|---|---|
+| **1. Word filter** (always on) | Obscene words in Russian, Kazakh and English, also written in Latin letters, with stretched letters, spaces, dots, masks (`х*й`) or look-alike characters. Checks whole words, so *мандарин* or *скипидар* are fine. | Nothing |
+| **2. AI check** (optional) | A small Claude model judges what the list cannot: insults, threats, hate speech, disguised words. Runs only for messages the word filter let through. One check costs a fraction of a tenge. | `ANTHROPIC_API_KEY` |
+
+If the AI service is unreachable or the key is missing, the word filter alone decides and the chat keeps working. The AI check sends the text of the message to Anthropic, so switch it on only when everyone agrees to that. Docker: put the key into `.env` (see `.env.example`). Without Docker (PowerShell): `$env:ANTHROPIC_API_KEY="sk-ant-..."` before `mvn spring-boot:run`.
+
+The word lists are in `ProfanityFilter.java`; to block or allow a word, edit the list and add a case to `ProfanityFilterTest`.
 
 ### Password reset e-mails
 
