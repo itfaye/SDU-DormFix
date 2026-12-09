@@ -132,7 +132,7 @@ A student lives only in a living room. A maintenance request may be about any pl
 
 ## 3. Functional requirements
 
-Each requirement traces back to a user story (US) in the workbook. The acceptance tests for a requirement are the scenarios on the matching `USxQATest` sheet.
+Each requirement traces back to a user story (US) in the workbook. The acceptance tests are the automated test classes listed in the traceability matrix (section 9); the `USxQATest` sheets of the workbook hold the original test scenarios.
 
 **Priority** comes from the cost/value matrix: High = LC&HV (“Do now”) and Medium = HC&HV (“Do later”).
 
@@ -152,7 +152,7 @@ The system shall create a Student account from full name, email, password, dormi
 
 - **Precondition:** Student is on the registration page.
 - **Constraints:** Email must be valid and unique; password must have at least 8 characters; self-registration creates only the Student role and accepts only `@sdu.edu.kz` addresses. A password from a list of very common ones is refused, with the message next to the password field. The account is activated when the student opens the confirmation link sent by e-mail (valid for 24 hours); an unconfirmed registration of the same address can be started again.
-- **Acceptance tests:** `US1QATest`
+- **Acceptance tests:** `EmailConfirmationTests`, `DormFixApplicationTests` (registration rules)
 
 #### FR-AUTH-02 Student Login
 
@@ -166,7 +166,7 @@ The system shall authenticate the student by email and password, start a session
 - **Constraints:** Passwords are stored only as secure hashes; error messages must not reveal whether an email is registered.
 - **SDU ID:** the student may instead enter the SDU ID and portal password. DormFix checks them on the SDU portal and creates the student’s DormFix account on the first successful sign-in. The portal password is not stored.
 - **Attempt limits:** five failed attempts per account and address within 15 minutes, and 30 per address, block further attempts for that period (NFR-SEC-09).
-- **Acceptance tests:** `US2QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (sign-in, limits), `StoryChecksTest`
 
 #### FR-AUTH-03 Administrator Login
 
@@ -178,7 +178,7 @@ The system shall authenticate administrator email and password and open the admi
 
 - **Precondition:** An administrator account exists and the administrator is on the login page.
 - **Constraints:** Passwords are stored only as secure hashes; error messages must not reveal whether an email is registered. Administrators cannot sign in through the SDU portal.
-- **Acceptance tests:** `US3QATest`
+- **Acceptance tests:** `StoryChecksTest`
 
 #### FR-AUTH-04 Worker Login
 
@@ -190,7 +190,7 @@ The system shall authenticate worker email and password and open the worker dash
 
 - **Precondition:** Administrator has created the worker account.
 - **Constraints:** Passwords are stored only as secure hashes; error messages must not reveal whether an email is registered. Workers cannot sign in through the SDU portal.
-- **Acceptance tests:** `US12QATest`
+- **Acceptance tests:** `StoryChecksTest`
 
 #### FR-AUTH-05 Password Reset
 
@@ -203,7 +203,7 @@ The system shall send a one-time reset link to the registered email and let the 
 - **Precondition:** A registered user is on the Forgot password page.
 - **Constraints:** The reset link works once and expires after 30 minutes; the response is the same whether or not the email is registered. Only a hash of the link token is stored, and a successful reset ends all other sessions of the user.
 - **SDU ID accounts:** the password of an SDU ID account belongs to the SDU portal. DormFix does not send a link for it; the page explains where to reset it (the SDU portal asks for a CAPTCHA, which DormFix does not pass on).
-- **Acceptance tests:** `US27QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (password reset)
 
 ### 3.2 Student profile
 
@@ -217,7 +217,7 @@ The system shall send a one-time reset link to the registered email and let the 
 The system shall display the full name, email, dormitory and room entered at registration and let the student update dormitory and room. The same room rules apply as at registration (section 2.6).
 
 - **Precondition:** Student is logged in.
-- **Acceptance tests:** `US4QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (profile, room rules), `RoomRulesTest`
 
 #### FR-PROF-02 Phone Number and Password
 
@@ -229,7 +229,7 @@ The system shall let a student store an optional phone number, show it to the wo
 
 - **Precondition:** The user is logged in.
 - **Constraints:** A phone number has 7–20 characters (digits, spaces, `+`, `(`, `)`, `-`). After a password change the other sessions of the user end and the new password follows the same rules as at registration. SDU ID accounts change their password on the SDU portal. Wrong current passwords count towards the attempt limit.
-- **Acceptance tests:** `DormFixApplicationTests` (tests on phone number and change password in `DormFixApplicationTests`)
+- **Acceptance tests:** `DormFixApplicationTests` (phone number, change of password)
 
 ### 3.3 Maintenance requests (student)
 
@@ -245,7 +245,7 @@ The system shall save the description, category and the student’s dormitory an
 - **Location:** the student may change the room to report a problem somewhere else, such as a study room, a lounge or the kitchen of a floor. The form shows the floor and the kind of room as soon as the three digits are typed.
 
 - **Precondition:** Student is logged in.
-- **Acceptance tests:** `US5QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (request validation), `StoryChecksTest`
 
 #### FR-REQ-02 Choose Problem Category
 
@@ -256,7 +256,7 @@ The system shall save the description, category and the student’s dormitory an
 The system shall offer the available issue categories and store the selected category with the request.
 
 - **Precondition:** Request form is open.
-- **Acceptance tests:** `US6QATest`
+- **Acceptance tests:** `StoryChecksTest`
 
 #### FR-REQ-03 Add Photo to Request
 
@@ -268,7 +268,7 @@ The system shall upload an image, display its preview and link it to the correct
 
 - **Precondition:** Student is creating a request.
 - **Constraints:** JPG, PNG, WEBP or GIF, up to 10 MB each and up to 5 photos per request. The file type is checked from the file content, not from its name (NFR-SEC-07).
-- **Acceptance tests:** `US7QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (photo upload)
 
 #### FR-REQ-04 View Request Status
 
@@ -279,7 +279,7 @@ The system shall upload an image, display its preview and link it to the correct
 The system shall display the current status of each request belonging to the logged-in student.
 
 - **Precondition:** Student has created a request.
-- **Acceptance tests:** `US8QATest`
+- **Acceptance tests:** `StoryChecksTest`, `DormFixApplicationTests` (workflow)
 
 #### FR-REQ-05 View Request History
 
@@ -290,7 +290,7 @@ The system shall display the current status of each request belonging to the log
 The system shall list the student’s previous requests with their dates and final statuses.
 
 - **Precondition:** Student is logged in.
-- **Acceptance tests:** `US18QATest`
+- **Acceptance tests:** `StoryChecksTest`
 
 #### FR-REQ-06 Report Same Existing Problem
 
@@ -302,7 +302,8 @@ The system shall link the student to an existing active common-area issue withou
 
 - **Precondition:** A matching active common-area issue exists.
 - **Decision (open issue 3):** an administrator groups related requests into an *incident*. Students see the open incidents on the dashboard under *Known problems in your dorm* and press *I have this problem too*. The system counts each student once per incident and does not create a new request.
-- **Acceptance tests:** `US26QATest`
+- **Automatic grouping and suggestions:** after a common category (Wi-Fi, heating, electricity, plumbing, cleaning) is chosen, the Create Request form lists the open incidents of the student's dormitory and neighbours' single reports (never naming the neighbour). Joining a single report turns it into an incident and creates no request for the student. A new report of the same category and dormitory joins an open incident; the third report from different students within two days creates an incident without a worker and notifies the administrators. Room-specific categories (furniture, doors, other) are never grouped.
+- **Acceptance tests:** `AutoIncidentTest`, `DormFixApplicationTests` (same problem)
 
 ### 3.4 Request management (administrator)
 
@@ -320,7 +321,7 @@ An administrator can delete finished requests (Completed or Confirmed) permanent
 The system shall display maintenance requests within the administrator’s authorized dormitory scope.
 
 - **Precondition:** Administrator is logged in.
-- **Acceptance tests:** `US9QATest`
+- **Acceptance tests:** `StoryChecksTest`
 
 #### FR-ADM-02 Set Request Priority
 
@@ -331,7 +332,7 @@ The system shall display maintenance requests within the administrator’s autho
 The system shall save one of the supported priority values: Low, Medium, High or Emergency.
 
 - **Precondition:** Administrator is viewing a request.
-- **Acceptance tests:** `US10QATest`
+- **Acceptance tests:** `StoryChecksTest`
 
 #### FR-ADM-03 Assign Worker
 
@@ -342,7 +343,7 @@ The system shall save one of the supported priority values: Low, Medium, High or
 The system shall assign a New request to an available worker with the relevant specialization.
 
 - **Precondition:** A New request and an available worker exist.
-- **Acceptance tests:** `US13QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (assignment checks), `WorkerReassignTest`
 
 #### FR-ADM-04 Filter Requests
 
@@ -353,7 +354,7 @@ The system shall assign a New request to an available worker with the relevant s
 The system shall apply selected category, status, priority and dormitory filters to the request list.
 
 - **Precondition:** Several requests exist.
-- **Acceptance tests:** `US22QATest`
+- **Acceptance tests:** UI only: the filters run in the browser, checked by hand (no automated test)
 
 ### 3.5 Task execution (worker)
 
@@ -367,7 +368,7 @@ The system shall apply selected category, status, priority and dormitory filters
 The system shall list only tasks assigned to the logged-in worker with their status and location.
 
 - **Precondition:** Worker is logged in.
-- **Acceptance tests:** `US14QATest`
+- **Acceptance tests:** `StoryChecksTest`, `AgendaTest`
 
 #### FR-WRK-02 View Task Details
 
@@ -378,7 +379,7 @@ The system shall list only tasks assigned to the logged-in worker with their sta
 The system shall display the assigned task’s description, category, location and attached photo.
 
 - **Precondition:** Worker has an assigned task.
-- **Acceptance tests:** `US15QATest`
+- **Acceptance tests:** `StoryChecksTest`, `AgendaTest`
 
 #### FR-WRK-03 Start Work
 
@@ -389,7 +390,7 @@ The system shall display the assigned task’s description, category, location a
 The system shall allow the assigned worker to change the status from Assigned to In Progress.
 
 - **Precondition:** An Assigned request belongs to the worker.
-- **Acceptance tests:** `US16QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (workflow), `AgendaTest`
 
 #### FR-WRK-04 Complete Task
 
@@ -401,7 +402,7 @@ The system shall allow the assigned worker to change an In Progress task to Comp
 
 - **Precondition:** The request is In Progress.
 - **Constraints:** The worker must write a short repair summary and may attach photos of the result. The summary and photos are stored as a comment (FR-WRK-05). The worker can use *Contact student* to jump to the comment box, and sees the student’s phone number when one is given.
-- **Acceptance tests:** `US17QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (completion summary)
 
 #### FR-WRK-05 Add Work Comment
 
@@ -412,7 +413,7 @@ The system shall allow the assigned worker to change an In Progress task to Comp
 The system shall store a non-empty work comment with the worker’s identity and timestamp. A comment can carry photos.
 
 - **Precondition:** Worker has access to a task.
-- **Acceptance tests:** `US21QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (completion summary), `ClearChatsTest`
 
 ### 3.6 Confirmation and feedback
 
@@ -426,7 +427,7 @@ The system shall store a non-empty work comment with the worker’s identity and
 The system shall allow the request owner to confirm a completed repair and change its status to Confirmed.
 
 - **Precondition:** Worker marked the request Completed.
-- **Acceptance tests:** `US19QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (confirm, send back)
 
 #### FR-FB-02 Rate Completed Work
 
@@ -437,7 +438,7 @@ The system shall allow the request owner to confirm a completed repair and chang
 The system shall accept a rating from 1 to 5 for the student’s own Confirmed request, with an optional written comment of up to 500 characters. The comment is shown to the worker and administrators with the request.
 
 - **Precondition:** The student has confirmed the request.
-- **Acceptance tests:** `US20QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (rating and feedback), `WorkerReassignTest`
 
 ### 3.7 Notifications
 
@@ -451,7 +452,7 @@ The system shall accept a rating from 1 to 5 for the student’s own Confirmed r
 The system shall notify the request owner when the request status changes and link the notification to the request.
 
 - **Precondition:** Student has an active request.
-- **Acceptance tests:** `US23QATest`
+- **Acceptance tests:** `StoryChecksTest`, `NoticeTest`
 
 #### FR-NOT-02 Worker Notification
 
@@ -462,7 +463,7 @@ The system shall notify the request owner when the request status changes and li
 The system shall notify the assigned worker when a new assignment is saved and link to the task.
 
 - **Precondition:** Administrator assigns a request to a worker.
-- **Acceptance tests:** `US24QATest`
+- **Acceptance tests:** `StoryChecksTest`, `AgendaTest`
 
 ### 3.8 User management
 
@@ -479,7 +480,7 @@ The system shall create and update worker accounts (name, email, temporary passw
 - **Account:** an administrator can deactivate and reactivate a worker and issue a new temporary password. The worker’s sessions end at once and the request history is kept.
 
 - **Precondition:** Administrator is on Worker Management.
-- **Acceptance tests:** `US11QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (worker management), `ScheduleTest`
 
 #### FR-USR-02 Manage Students
 
@@ -490,7 +491,7 @@ The system shall create and update worker accounts (name, email, temporary passw
 The system shall list student accounts with dormitory, room and request count; update dormitory and room; deactivate or reactivate an account while keeping its request history.
 
 - **Precondition:** Administrator is on the Students page.
-- **Acceptance tests:** `US28QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (student management), `PurgeTest`
 
 ### 3.9 Statistics
 
@@ -505,7 +506,7 @@ The system shall calculate request counts, common issue categories and average r
 
 - **Precondition:** Request data exists.
 - **Constraints:** The period is 1 to 365 days (default 7). The counts by category and by status each add up to the number of submitted requests, and the average repair time uses resolved requests only.
-- **Acceptance tests:** `US25QATest`
+- **Acceptance tests:** `US25QATest`, `ReportExportTest`, `OverviewTest`
 
 #### FR-ANL-02 Export to CSV
 
@@ -517,7 +518,7 @@ The system shall export the requests of a chosen period (in days) and the studen
 
 - **Precondition:** The administrator is on *Statistics* (requests) or *Students* (students).
 - **Constraints:** UTF-8 with a byte-order mark; one row per request or student; text that a spreadsheet could read as a formula (starting with `=`, `+`, `-` or `@`) is stored as plain text. Only administrators can download.
-- **Acceptance tests:** `US25QATest`
+- **Acceptance tests:** `US25QATest`, `ReportExportTest`, `OverviewTest`
 
 ### 3.10 Chat
 
@@ -532,7 +533,7 @@ The system shall deliver text messages between the student and the dormitory adm
 
 - **Precondition:** Student is logged in.
 - **Decision (open issue 6):** each student has one private conversation with the dormitory office. All administrators share one inbox, and the sender sees *Sent* or *Read*. Workers do not take part in the private chat; they use the shared dorm chat together with residents and administrators.
-- **Acceptance tests:** `US29QATest`
+- **Acceptance tests:** `DormFixApplicationTests` (messages), `BlockChatTest`, `ClearChatsTest`, `ModerationTest`
 
 ---
 
@@ -549,6 +550,35 @@ The system shall check every message written in the dorm chat, in the private ch
 - **Records for the office:** every refused message is saved with its author, the place (dorm chat, private chat, request comment), the reason and the time. Administrators see them on *Chat moderation* (the latest 100, newest first, with the number of repeat offenders). Other roles cannot read them.
 - **Privacy:** the text of a message goes to the AI service only when the AI check is switched on and the word filter has not already refused it.
 - **Acceptance tests:** `ProfanityFilterTest` (word filter, false positives), `ModerationTest` (API, AI level with a stand-in, administrator log)
+
+
+#### FR-STAT-02 Statistics page
+
+Besides the period statistics, the Statistics page shows the figures formerly on the dashboard (total, active and awaiting requests, satisfaction), counted live from the database. Acceptance tests: `OverviewTest`.
+
+#### FR-STAT-03 Excel report
+
+An administrator can download the report for the last N days as an Excel workbook with a Summary sheet (key figures, requests by status and category), a Requests sheet (one formatted row per request, header filters, frozen header, coloured statuses) and a Workers sheet. Text from users is always stored as plain text, never as a formula. Acceptance tests: `ReportExportTest`.
+
+#### FR-SCHED-01 Team schedule
+
+Administrators see for every worker whether they are busy or free now, the booked/free hours of the next 7 days, the time until the next visit and the next free hour. They can block free hours of a day (sick day, training) and release them again; booked hours are never changed by blocking and are reported back so the visit can be moved on the request page. Blocked hours are not offered to students and cannot be booked by anybody. Notifications can be deleted one by one or all at once by their owner, campus notices are listed above request updates. Acceptance tests: `ScheduleTest`.
+
+#### FR-SCHED-02 Worker's own schedule
+
+A worker has a "My Schedule" page with Today (timeline), Week and Month views and day-by-day navigation. Each visit shows the time (start and end), the address as dorm, floor and room (with the room type), the title, description, category, status (assigned, in progress, completed, confirmed), priority, the student who reported it with their phone, the student's comments and the incident code if any; the visit in progress is highlighted. Assigned tasks without a time are listed separately. The page refreshes on its own every 30 seconds, so a time change or reassignment by an administrator appears without reloading; the worker is notified ("Visit rescheduled", "New task assigned", "Task reassigned", "Visit cancelled") and receives one reminder during the hour before each visit. From a visit that has not started the worker can start it ("Start visit") or say "Can't come" with a reason, which is added to the comments and sent to the student and the administrators (the assignment stays until the office changes it). The visits can be downloaded as an iCalendar file (.ics, one event per visit with a 30-minute reminder) for Google Calendar or Outlook. A cancelled request is deleted, so it disappears from the schedule and the worker is told. Only the worker's own visits are returned; periods over 62 days are refused. Acceptance tests: `AgendaTest`. The student directory (Students page) is exported as a formatted Excel sheet; the CSV endpoint remains.
+
+#### FR-ASSIGN-02 Worker choice, replacement and ratings
+
+The worker list for a request contains only workers who handle its category; for "Other" every worker is offered and the general-purpose handyman is listed first. An administrator can replace the worker of an unfinished request (a task already in progress goes back to Assigned; the old worker is notified). A student's rating is stored as a permanent record for the worker who is assigned at the moment of confirmation, so it counts for the worker who actually did the job, and deleting a finished request (only Completed or Confirmed ones can be deleted) never changes any rating. Acceptance tests: `WorkerReassignTest`.
+
+#### FR-CHAT-04 Clean-up of chats
+
+Chats must not grow without limit. Administrators can delete chosen messages, or all messages, of a block chat, of one private conversation and of the moderation log; deleting everything always asks for confirmation and cannot be undone. An author can delete their own message in a block chat. An administrator can delete a comment on a request (not a status step). Students and workers cannot delete other people's messages or clear a chat. Acceptance tests: `ClearChatsTest`.
+
+#### FR-CHAT-03 Block chats and moving
+
+Each dormitory block (A, B, C, D) has its own chat. A student sees and writes only in the chat of the block they live in; workers and administrators can open any block. A student states their gender at registration; women can choose blocks A and B, men blocks C and D. A student cannot change the room directly: they send a *room change request* (only blocks meant for their gender can be chosen), and the dormitory office approves or declines it. After approval the room, and so the block chat, changes and the student gets a notification. Acceptance tests: `BlockChatTest`.
 
 ---
 
@@ -608,7 +638,7 @@ A student who books a visit with an available worker creates the request directl
 |---|---|
 | NFR-PERF-01 | Lists and dashboards load in under 2 s for up to 1,000 requests. |
 | NFR-PERF-02 | A status-change notification appears within 1 minute. |
-| NFR-PERF-03 | Lists are paginated at 20 items per page. |
+| NFR-PERF-03 | Lists are paginated at 10 items per page. |
 
 ### 5.3 Usability and accessibility
 
@@ -658,7 +688,7 @@ The UI follows the Figma *Shared UI kit*.
 | All roles | Login (Student / Worker / Administrator tabs), Sign-up *(to be designed)*, Forgot password *(to be designed)* |
 | Student | Dashboard, Create Request, My Requests, Request Details, Notifications, Profile, Chat |
 | Worker | Dashboard, Assigned Tasks, Task Details |
-| Administrator | Dashboard, All Requests, Workers, Students, Incidents, Statistics |
+| Administrator | Dashboard, All Requests, Workers, Students, Incidents, Statistics, Chat moderation |
 | Modals | Assign worker & priority, Group reports into incident, Confirm completion, Rate your service, Mark task completed, Edit student account |
 | System states | Loading, Empty, Request validation, Connection error, Sign-in error |
 
@@ -698,6 +728,7 @@ erDiagram
 | Message | sender, recipient or conversation, optional request, text, read flag, timestamp (private chat between a student and the office; the dorm chat is stored separately) |
 | PasswordResetToken | user, token hash, expiry, used flag |
 | EmailVerificationToken | user, token hash, expiry, used flag |
+| RoomChangeRequest | student, from and to block and room, status (pending, approved, declined, withdrawn), timestamps |
 | ModerationEvent | user, place (dorm chat / private chat / request comment), refused text, reason (word filter / AI category), timestamp |
 
 ---
@@ -721,37 +752,37 @@ The detailed tasks for each sprint are on the *Sprint Plan* and *Sprint Backlog*
 
 | US | User story | Requirement | Actor | Figma screen | Sprint | QA test |
 |---|---|---|---|---|---|---|
-| US1 | Student Registration | FR-AUTH-01 | Student | Sign-up · Login | 1 | `US1QATest` |
-| US2 | Student Login | FR-AUTH-02 | Student | Login – Student tab · Sign-in error state | 1 | `US2QATest` |
-| US3 | Administrator Login | FR-AUTH-03 | Dormitory Administrator | Login – Administrator tab | 1 | `US3QATest` |
-| US4 | View and Edit Profile and Room | FR-PROF-01 | Student | Student · Profile | 1 | `US4QATest` |
-| US5 | Create Maintenance Request | FR-REQ-01 | Student | Student · Create Request · Request validation state | 1 | `US5QATest` |
-| US6 | Choose Problem Category | FR-REQ-02 | Student | Student · Create Request | 1 | `US6QATest` |
-| US7 | Add Photo to Request | FR-REQ-03 | Student | Student · Create Request | 1 | `US7QATest` |
-| US8 | View Request Status | FR-REQ-04 | Student | Student · Dashboard · My Requests · Request Details | 1 | `US8QATest` |
-| US9 | View All Requests | FR-ADM-01 | Dormitory Administrator | Administrator · Dashboard · All Requests | 2 | `US9QATest` |
-| US10 | Set Request Priority | FR-ADM-02 | Dormitory Administrator | Assign worker & priority modal | 2 | `US10QATest` |
-| US11 | Manage Workers | FR-USR-01 | Dormitory Administrator | Administrator · Workers | 2 | `US11QATest` |
-| US12 | Worker Login | FR-AUTH-04 | Worker | Login – Worker tab | 2 | `US12QATest` |
-| US13 | Assign Worker | FR-ADM-03 | Dormitory Administrator | Assign worker & priority modal | 2 | `US13QATest` |
-| US14 | View Assigned Tasks | FR-WRK-01 | Worker | Worker · Dashboard · Assigned Tasks | 2 | `US14QATest` |
-| US15 | View Task Details | FR-WRK-02 | Worker | Worker · Task Details | 2 | `US15QATest` |
-| US16 | Start Work | FR-WRK-03 | Worker | Worker · Task Details | 2 | `US16QATest` |
-| US17 | Complete Task | FR-WRK-04 | Worker | Mark task completed modal | 2 | `US17QATest` |
-| US18 | View Request History | FR-REQ-05 | Student | Student · My Requests | 3 | `US18QATest` |
-| US19 | Confirm Completed Request | FR-FB-01 | Student | Confirm completion modal | 3 | `US19QATest` |
-| US20 | Rate Completed Work | FR-FB-02 | Student | Rate your service modal | 3 | `US20QATest` |
-| US21 | Add Work Comment | FR-WRK-05 | Worker | Worker · Task Details · Mark task completed (repair summary) | 3 | `US21QATest` |
-| US22 | Filter Requests | FR-ADM-04 | Dormitory Administrator | Administrator · All Requests (filters) | 3 | `US22QATest` |
-| US23 | Receive Request Updates | FR-NOT-01 | Student | Student · Notifications | 3 | `US23QATest` |
-| US24 | Worker Notification | FR-NOT-02 | Worker | Worker · Dashboard (badge) | 3 | `US24QATest` |
-| US25 | View Statistics | FR-ANL-01 | Dormitory Administrator | Administrator · Statistics · Dashboard | 4 | `US25QATest` |
-| US26 | Report Same Existing Problem | FR-REQ-06 | Student | Administrator · Incidents · Group reports into incident modal | 4 | `US26QATest` |
-| US27 | Password Reset | FR-AUTH-05 | All roles | Login · Forgot password | 3 | `US27QATest` |
-| US28 | Manage Students | FR-USR-02 | Dormitory Administrator | Administrator · Students · Edit student account modal | 4 | `US28QATest` |
-| US29 | Chat with Maintenance Team | FR-CHAT-01 | Student | Student · Chat | 4 | `US29QATest` |
+| US1 | Student Registration | FR-AUTH-01 | Student | Sign-up · Login | 1 | `EmailConfirmationTests`, `DormFixApplicationTests` (registration rules) |
+| US2 | Student Login | FR-AUTH-02 | Student | Login – Student tab · Sign-in error state | 1 | `DormFixApplicationTests` (sign-in, limits), `StoryChecksTest` |
+| US3 | Administrator Login | FR-AUTH-03 | Dormitory Administrator | Login – Administrator tab | 1 | `StoryChecksTest` |
+| US4 | View and Edit Profile and Room | FR-PROF-01 | Student | Student · Profile | 1 | `DormFixApplicationTests` (profile, room rules), `RoomRulesTest` |
+| US5 | Create Maintenance Request | FR-REQ-01 | Student | Student · Create Request · Request validation state | 1 | `DormFixApplicationTests` (request validation), `StoryChecksTest` |
+| US6 | Choose Problem Category | FR-REQ-02 | Student | Student · Create Request | 1 | `StoryChecksTest` |
+| US7 | Add Photo to Request | FR-REQ-03 | Student | Student · Create Request | 1 | `DormFixApplicationTests` (photo upload) |
+| US8 | View Request Status | FR-REQ-04 | Student | Student · Dashboard · My Requests · Request Details | 1 | `StoryChecksTest`, `DormFixApplicationTests` (workflow) |
+| US9 | View All Requests | FR-ADM-01 | Dormitory Administrator | Administrator · Dashboard · All Requests | 2 | `StoryChecksTest` |
+| US10 | Set Request Priority | FR-ADM-02 | Dormitory Administrator | Assign worker & priority modal | 2 | `StoryChecksTest` |
+| US11 | Manage Workers | FR-USR-01 | Dormitory Administrator | Administrator · Workers | 2 | `DormFixApplicationTests` (worker management), `ScheduleTest` |
+| US12 | Worker Login | FR-AUTH-04 | Worker | Login – Worker tab | 2 | `StoryChecksTest` |
+| US13 | Assign Worker | FR-ADM-03 | Dormitory Administrator | Assign worker & priority modal | 2 | `DormFixApplicationTests` (assignment checks), `WorkerReassignTest` |
+| US14 | View Assigned Tasks | FR-WRK-01 | Worker | Worker · Dashboard · Assigned Tasks | 2 | `StoryChecksTest`, `AgendaTest` |
+| US15 | View Task Details | FR-WRK-02 | Worker | Worker · Task Details | 2 | `StoryChecksTest`, `AgendaTest` |
+| US16 | Start Work | FR-WRK-03 | Worker | Worker · Task Details | 2 | `DormFixApplicationTests` (workflow), `AgendaTest` |
+| US17 | Complete Task | FR-WRK-04 | Worker | Mark task completed modal | 2 | `DormFixApplicationTests` (completion summary) |
+| US18 | View Request History | FR-REQ-05 | Student | Student · My Requests | 3 | `StoryChecksTest` |
+| US19 | Confirm Completed Request | FR-FB-01 | Student | Confirm completion modal | 3 | `DormFixApplicationTests` (confirm, send back) |
+| US20 | Rate Completed Work | FR-FB-02 | Student | Rate your service modal | 3 | `DormFixApplicationTests` (rating and feedback), `WorkerReassignTest` |
+| US21 | Add Work Comment | FR-WRK-05 | Worker | Worker · Task Details · Mark task completed (repair summary) | 3 | `DormFixApplicationTests` (completion summary), `ClearChatsTest` |
+| US22 | Filter Requests | FR-ADM-04 | Dormitory Administrator | Administrator · All Requests (filters) | 3 | UI only: the filters run in the browser, checked by hand (no automated test) |
+| US23 | Receive Request Updates | FR-NOT-01 | Student | Student · Notifications | 3 | `StoryChecksTest`, `NoticeTest` |
+| US24 | Worker Notification | FR-NOT-02 | Worker | Worker · Dashboard (badge) | 3 | `StoryChecksTest`, `AgendaTest` |
+| US25 | View Statistics | FR-ANL-01 | Dormitory Administrator | Administrator · Statistics · Dashboard | 4 | `US25QATest`, `ReportExportTest`, `OverviewTest` |
+| US26 | Report Same Existing Problem | FR-REQ-06 | Student | Administrator · Incidents · Group reports into incident modal | 4 | `AutoIncidentTest`, `DormFixApplicationTests` (same problem) |
+| US27 | Password Reset | FR-AUTH-05 | All roles | Login · Forgot password | 3 | `DormFixApplicationTests` (password reset) |
+| US28 | Manage Students | FR-USR-02 | Dormitory Administrator | Administrator · Students · Edit student account modal | 4 | `DormFixApplicationTests` (student management), `PurgeTest` |
+| US29 | Chat with Maintenance Team | FR-CHAT-01 | Student | Student · Chat | 4 | `DormFixApplicationTests` (messages), `BlockChatTest`, `ClearChatsTest`, `ModerationTest` |
 | — | Phone number and password | FR-PROF-02 | All roles | Student · Profile | 5 | `DormFixApplicationTests` |
-| — | Export to CSV | FR-ANL-02 | Dormitory Administrator | Administrator · Statistics · Students | 5 | `US25QATest` |
+| — | Export to CSV | FR-ANL-02 | Dormitory Administrator | Administrator · Statistics · Students | 5 | `US25QATest`, `ReportExportTest` |
 
 ---
 
@@ -780,4 +811,4 @@ The detailed tasks for each sprint are on the *Sprint Plan* and *Sprint Backlog*
 | 1.0 | 2026-10-21 | First version, based on 29 user stories, the Figma design and the sprint plan |
 | 1.1 | 2026-11-12 | Brought in line with the implemented system: SDU ID sign-in, e-mail confirmation, sign-in limits and security headers, 10 MB photos (JPG, PNG, WEBP, GIF), worker completion summary and photo, rating comment, worker availability and account management, phone number and password change, CSV export, private chat rules, the US26 approach, light and dark themes. Closed open issues 1–7 and added 8–10. |
 | 1.2 | 2026-11-12 | Room numbering (section 2.6) with validation in every form and on the server; dormitories A, B, C and D. Consistency rules found by the bug audit: only students create requests; an administrator can assign only a worker who handles the category and has an active account, and cannot give a finished repair to a worker again; a status override cannot create a request without a worker in progress or a confirmed repair without a rating; incidents take only open reports. |
-| 1.3 | 2026-12-10 | Deleting finished requests for good (administrator clean-up, photos removed with them). Chat moderation (FR-CHAT-02): a word filter and an optional AI check for the dorm chat, the private chat and request comments, with a log of refused messages for administrators. Added open issue 11. |
+| 1.3 | 2026-12-10 | Clean-up of chats: administrators can delete chosen messages or empty a block chat, a private conversation or the moderation log (with confirmation); authors delete their own block-chat messages; administrators delete request comments. Campus notices reach students and workers as notifications and stay in a list on the Notifications page. One chat per dormitory block replaces the shared dorm chat (students see only their own block); women live in blocks A and B and men in C and D, chosen at registration; moving to another room is a request that the office approves; the latest campus notice is shown at the top of the dashboard; a searchable request picker in the private chat. Usability: lists show 10 items per page; photos in the comment form and in comments are shown above the text; welcome card and *How it works* page for every role, menu tooltips, page titles, urgency hints and a list of missing fields on the request form. Deleting finished requests for good (administrator clean-up, photos removed with them). Chat moderation (FR-CHAT-02): a word filter and an optional AI check for the dorm chat, the private chat and request comments, with a log of refused messages for administrators. Added open issue 11. |

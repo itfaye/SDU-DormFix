@@ -71,6 +71,8 @@ Created automatically on the first start. Password for all: **`password123`**
 
 Students can also create their own account on the login page (email must end with `@sdu.edu.kz`).
 
+**Blocks and gender.** Women live in blocks A and B, men in C and D. A student chooses this at registration and can then pick only those blocks. To move, the student sends a **room change request** from the profile; the dormitory office approves or declines it (Students page), and only then the room and the chat of the student change.
+
 **Rooms.** Dormitories are A, B, C and D with floors 1–9. A room number has three digits: the floor and the place on it. Places 01–24 are living rooms (101–124 on floor 1), 25–26 study rooms, 27–28 lounges and 29 the kitchen (125, 126, 127, 128, 129 on floor 1). Students live in living rooms; a request can be about any place. The rules live in `Locations.java` (backend) and `rooms.js` (frontend), with tests on both sides.
 Turn the demo data off with `SEED_DEMO_DATA=false`.
 
@@ -102,6 +104,9 @@ They cover the API client (errors, field errors, sign-out on an expired token), 
 - **Book a specialist**: the system picks the worker for the category; the student chooses a day and a free hour. The database guarantees one slot can't be booked twice (unique constraint on worker + date + hour).
 - Follow the request on a **dated progress timeline**, comment on it, **confirm the repair and rate** it (1–5 stars, with an optional written comment), or send it back with "Not fixed yet" and say what is still wrong.
 - **Private chat with the dormitory office**: ask a question, optionally linked to one of your requests, and see when it was read. Unread messages show as a badge on "Chat".
+- **Worker schedule**: a worker's "My Schedule" shows visits in time order for Today, Week or Month: time, a prominent address (dorm · floor · room), title, description, category, status, who reported it (with phone) and the student's comments. Tasks without a time wait in a separate list. The page refreshes every 30 s, so changes by the office appear on their own; a worker is told when a visit is rescheduled or reassigned and gets a reminder during the hour before each visit.
+- **Worker schedule**: a worker's "My Schedule" shows visits in time order for Today, Week or Month: time, a prominent address (dorm · floor · room), title, description, category, status, who reported it (with phone) and the student's comments. Tasks without a time wait in a separate list. The page refreshes every 30 s, so changes by the office appear on their own; a worker is told when a visit is rescheduled or reassigned and gets a reminder during the hour before each visit.
+- **Duplicate reports (US26)**: while creating a request, after choosing a common category (Wi-Fi, heating, electricity, plumbing, cleaning) the student sees "Is this already reported?": open incidents of their dorm and single reports of neighbours (without names). "I have this problem too" links them without a new request. The third similar report in a dorm within two days, or a report that matches an open incident, is grouped into an incident automatically (marked "Grouped automatically"; administrators are notified and assign the worker).
 - **"I have this problem too"**: unresolved problems (incidents) of your dormitory are listed on the dashboard and on Create Request. One click links you to the problem instead of sending a duplicate request, and you get its updates.
 - Profile: name, dorm, room, an optional **phone number** (the assigned worker sees it) and **change password** (other devices are signed out).
 - Dashboard, notifications.
@@ -116,12 +121,21 @@ They cover the API client (errors, field errors, sign-out on an expired token), 
 - **Incidents**: group reports that share one cause (e.g. a Wi‑Fi outage on a floor). Resolving the incident completes every linked report and notifies the students.
 - **Workers & schedule**: booked slots per worker per day, performance and ratings. **Edit a worker**: name, specialty, categories, *available for booking* (holiday, sick leave: students no longer see them, you can still assign by hand), deactivate or reactivate the account, and issue a **new temporary password**.
 - **Students**: resident directory with request history.
-- **Chat moderation**: messages the chats refused for obscene or offensive language, with author, place and reason.
+- **Chat moderation**: messages the chats refused for obscene or offensive language, with author, place and reason. Entries can be ticked and deleted, or the whole log cleared.
+- **Statistics**: the original page (period figures, request volume, categories, status, resolution time, worker table) plus the former dashboard figures at the top: total, active and awaiting requests and satisfaction. Totals come live from `GET /api/admin/overview`.
+- **Export to Excel**: the Statistics button downloads `dormfix-report-<days>-days.xlsx` with three formatted sheets (Summary with key figures, Requests table with filters and coloured statuses, Workers). `GET /api/admin/stats/export.xlsx`; the plain CSV is still at `/api/admin/stats/export`.
+- **Workers & Schedule**: the team at a glance (busy/free now, week load, time until the next visit, next free hour); "Hours" opens one worker hour by hour, where free hours can be blocked (sick day, day off) and released, and bookings opened to move them. Blocked hours cannot be booked.
+- **Notifications**: campus notices come first; every user can delete single notifications or clear all of their own.
+- **Request list**: filter by the day a request was created (Today, Yesterday, any date).
+- **Assigning workers**: the list offers only workers who handle the request's category (for "Other" everyone, the handyman first). An assigned worker can be replaced; the student's rating then counts for the worker who finished the job.
+- **Ratings** are stored separately (`worker_ratings`), so deleting finished requests never changes a worker's rating.
+- **Clean up chats**: in a block chat or a private conversation the *Clean up* button lets you tick messages to delete or empty the chat (asks first). Authors can delete their own messages in a block chat; administrators can also delete a comment on a request.
 - **Statistics**: requests per day, resolution rate, average repair time, worker performance, **CSV export**.
-- **Campus notices** shown on student dashboards and sent as notifications.
+- **Campus notices** are shown at the top of the student and worker dashboards, sent as notifications to students and workers, and kept in a *Campus notices* list on the Notifications page.
 
 ### Everyone
-- **Dorm chat** shared by residents, workers and the dormitory office.
+- **Guidance for new users**: a welcome card on the dashboard (three steps, closed with *Got it*), a **How it works** page for each role (what every section is for, what the statuses mean, how urgent a request is), tooltips on the menu items, and a hint under the *Submit request* button saying what is still missing.
+- **Block chats**: one chat for each dormitory block (A, B, C, D). A student sees and writes only in the chat of their own block; workers and administrators can open all four.
 - **Private chat** (students and administrators): every student has one conversation with the dormitory office, all administrators share one inbox with unread counters, messages can be linked to a request, and the sender sees "Sent" / "Read". Workers only use the shared dorm chat.
 - **Chat moderation**: obscene or offensive messages are stopped before they are sent (dorm chat, private chat and request comments). See [Chat moderation](#chat-moderation).
 - **Notifications** for bookings, status changes, comments and notices.
@@ -225,6 +239,11 @@ All endpoints except login/register need the header `Authorization: Bearer <toke
 | POST | `/api/notifications/read-all` | signed in | Mark all as read |
 | GET | `/api/admin/stats?days=` | admin | Statistics |
 | GET | `/api/admin/stats/export?days=` | admin | CSV report |
+| GET / POST | `/api/chat?dorm=` | all | Messages of a block chat / post to it (students: own block only) |
+| GET / POST / DELETE | `/api/room-change` | student | Own room change requests; ask for a move; withdraw |
+| GET / POST | `/api/admin/room-changes` (`/{id}/approve`, `/{id}/reject`) | admin | Decide room change requests |
+| POST | `/api/chat/clear`, `/api/messages/delete`, `/api/admin/moderation/delete` | admin | Delete chosen messages (`ids`) or all of a chat (`all`) |
+| DELETE | `/api/chat/{id}`, `/api/requests/{id}/updates/{updateId}` | author / admin | Delete a chat message (own, or any for admin); delete a comment (admin) |
 | POST | `/api/requests/purge` | admin | Delete finished requests for good: `{ids}` or `{olderThanDays, includeCompleted}`; `dryRun: true` only counts |
 | GET | `/api/admin/moderation` | admin | Messages refused by chat moderation (latest 100) |
 | GET | `/api/admin/students` | admin | Student directory |
