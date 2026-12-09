@@ -563,20 +563,28 @@ class DormFixApplicationTests {
     // ---------- US26 Report Same Existing Problem ----------
 
     private String inDorm(String[] student, String dorm) throws Exception {
-        mvc.perform(put("/api/auth/profile").header("Authorization", student[1]).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\":\"Us26 Student\",\"dorm\":\"" + dorm + "\",\"room\":\"107\"}"))
+        // moving is a request that the office approves
+        String id = json.readTree(mvc.perform(post("/api/room-change").header("Authorization", student[1])
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"dorm\":\"" + dorm + "\",\"room\":\"107\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(post("/api/admin/room-changes/" + id + "/approve").header("Authorization", login("admin@sdu.edu.kz")))
                 .andExpect(status().isOk());
         return student[1];
     }
 
     /** An unresolved incident for dormitory A made from one request of {@code owner}; returns the incident id. */
     private long newIncident(String admin, String ownerToken) throws Exception {
-        long requestId = newRequest(ownerToken);
+        // furniture is never grouped automatically, so the administrator's incident is the only one
+        long requestId = json.readTree(mvc.perform(post("/api/requests").header("Authorization", ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Desk is broken\",\"category\":\"FURNITURE\",\"priority\":\"LOW\","
+                                + "\"dorm\":\"A\",\"room\":\"101\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
         String categories = mvc.perform(get("/api/categories").header("Authorization", ownerToken))
                 .andReturn().getResponse().getContentAsString();
         long workerId = 0;
         for (JsonNode c : json.readTree(categories)) {
-            if (c.get("id").asText().equals("HEATING")) workerId = c.get("worker").get("id").asLong();
+            if (c.get("id").asText().equals("FURNITURE")) workerId = c.get("worker").get("id").asLong();
         }
         String body = mvc.perform(post("/api/incidents").header("Authorization", admin)
                         .contentType(MediaType.APPLICATION_JSON)
