@@ -39,6 +39,12 @@ public class MessageController {
         return service.send(me, dto);
     }
 
+    /** Administrators: delete chosen messages of a conversation, or all of it. */
+    @PostMapping("/delete")
+    public DeletedDto delete(@AuthenticationPrincipal AuthUser me, @RequestBody ClearRequest dto) {
+        return service.delete(me, dto);
+    }
+
     @GetMapping("/unread-count")
     public UnreadCount unread(@AuthenticationPrincipal AuthUser me) {
         return new UnreadCount(service.unread(me));

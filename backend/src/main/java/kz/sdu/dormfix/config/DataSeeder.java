@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +22,7 @@ import java.util.Set;
  * All demo accounts use the password "password123". Disable with SEED_DEMO_DATA=false.
  */
 @Component
+@Order(10)
 public class DataSeeder implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
@@ -33,11 +35,14 @@ public class DataSeeder implements CommandLineRunner {
     private final NoticeRepository notices;
     private final PasswordEncoder encoder;
     private final BookingRules rules;
+    private final WorkerRatingRepository ratings;
     private final boolean enabled;
 
     public DataSeeder(UserRepository users, MaintenanceRequestRepository requests, RequestUpdateRepository updates,
                       ChatMessageRepository chat, NoticeRepository notices, PasswordEncoder encoder,
-                      BookingRules rules, @Value("${app.seed-demo-data}") boolean enabled) {
+                      BookingRules rules, WorkerRatingRepository ratings,
+                      @Value("${app.seed-demo-data}") boolean enabled) {
+        this.ratings = ratings;
         this.users = users;
         this.requests = requests;
         this.updates = updates;
@@ -51,7 +56,28 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        if (!enabled || users.count() > 0) return;
+        if (enabled && users.count() == 0) seed();
+        if (enabled) ensureHandyman();
+        backfillRatings();
+    }
+
+    /** The general-purpose worker for requests of the category "Other" (also added to databases created earlier). */
+    private void ensureHandyman() {
+        String email = "marat.zhumabekov@sdu.edu.kz";
+        if (users.findByEmailIgnoreCase(email).isPresent()) return;
+        worker("Marat Zhumabekov", email, "Handyman (general repairs)", Category.OTHER);
+    }
+
+    /** Ratings given before ratings were stored separately keep counting: copy them once. */
+    private void backfillRatings() {
+        for (MaintenanceRequest r : requests.findAll()) {
+            if (r.getRating() == null || r.getWorker() == null || ratings.existsByRequestId(r.getId())) continue;
+            Instant at = r.getCompletedAt() != null ? r.getCompletedAt() : r.getUpdatedAt();
+            ratings.save(new WorkerRating(r.getWorker(), r.getId(), "#" + (1000 + r.getId()), r.getRating(), at));
+        }
+    }
+
+    private void seed() {
 
         User admin = user("Dana Lee", "admin@sdu.edu.kz", Role.ADMIN, null, null, null);
 
@@ -89,10 +115,12 @@ public class DataSeeder implements CommandLineRunner {
         request(noah, "Socket sparks when plugging in", "The socket next to the desk sparks.", Category.ELECTRICITY,
                 Priority.URGENT, RequestStatus.ASSIGNED, erlan, today.plusDays(1), 12, 6, null);
 
-        message(admin, "Welcome to the dorm chat! Use it to ask neighbours, share news and coordinate repairs.", 26);
-        message(lina, "Does anyone know if the laundry on floor 2 is working today?", 5);
-        message(yusuf, "Yes, machines 1–3 work, number 4 is out of order.", 4);
-        message(daniel, "Dorm B: router maintenance tonight, internet should be back by 19:00.", 3);
+        for (String block : new String[]{"A", "B", "C", "D"}) {
+            message(admin, "Welcome to the chat of block " + block + "! Ask neighbours, share news and coordinate repairs.", 26, block);
+        }
+        message(lina, "Does anyone know if the laundry on floor 2 is working today?", 5, "B");
+        message(yusuf, "Yes, machines 1–3 work, number 4 is out of order.", 4, "B");
+        message(daniel, "Block B: router maintenance tonight, internet should be back by 19:00.", 3, "B");
 
         Notice n = new Notice();
         n.setTitle("Dorm B · Wi-Fi maintenance");
@@ -157,8 +185,9 @@ public class DataSeeder implements CommandLineRunner {
         updates.save(u);
     }
 
-    private void message(User author, String text, int hoursAgo) {
+    private void message(User author, String text, int hoursAgo, String dorm) {
         ChatMessage m = new ChatMessage();
+        m.setDorm(dorm);
         m.setAuthor(author);
         m.setText(text);
         m.setCreatedAt(Instant.now().minus(Duration.ofHours(hoursAgo)));

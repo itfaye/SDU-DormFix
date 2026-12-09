@@ -66,6 +66,10 @@ public class MaintenanceRequest {
     @Column(name = "visit_hour")
     private Integer visitHour;
 
+    /** The worker has already been reminded about this visit (reset whenever the time or worker changes). */
+    @Column(name = "visit_reminded", nullable = false, columnDefinition = "boolean default false")
+    private boolean visitReminded;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "incident_id")
     private Incident incident;
@@ -98,6 +102,7 @@ public class MaintenanceRequest {
     public void clearVisit() {
         this.visitDate = null;
         this.visitHour = null;
+        this.visitReminded = false;
     }
 
     public boolean hasVisit() {

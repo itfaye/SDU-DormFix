@@ -18,6 +18,14 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query("update Notification n set n.read = true where n.recipient.id = :userId and n.read = false")
     int markAllRead(@Param("userId") Long userId);
 
+    @Modifying(clearAutomatically = true)
+    @Query("delete from Notification n where n.recipient.id = :userId")
+    int deleteAllOf(@Param("userId") Long userId);
+
+    @Modifying(clearAutomatically = true)
+    @Query("delete from Notification n where n.recipient.id = :userId and n.id in :ids")
+    int deleteOf(@Param("userId") Long userId, @Param("ids") java.util.Collection<Long> ids);
+
     @Modifying
     @Query("delete from Notification n where n.requestId = :requestId")
     void deleteByRequestId(@Param("requestId") Long requestId);

@@ -3,6 +3,7 @@ package kz.sdu.dormfix.web;
 import jakarta.validation.Valid;
 import kz.sdu.dormfix.config.AuthUser;
 import kz.sdu.dormfix.dto.Dtos.*;
+import kz.sdu.dormfix.service.IncidentAutoService;
 import kz.sdu.dormfix.service.RequestService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,9 +17,11 @@ import java.util.List;
 public class RequestController {
 
     private final RequestService service;
+    private final IncidentAutoService auto;
 
-    public RequestController(RequestService service) {
+    public RequestController(RequestService service, IncidentAutoService auto) {
         this.service = service;
+        this.auto = auto;
     }
 
     @GetMapping
@@ -34,7 +37,9 @@ public class RequestController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public RequestDto create(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody CreateRequest dto) {
-        return service.create(me, dto);
+        RequestDto created = service.create(me, dto);
+        auto.afterCreate(created.id());
+        return service.get(me, created.id()); // reloaded: it may have been grouped into an incident
     }
 
     @PatchMapping("/{id}/status")
@@ -71,6 +76,21 @@ public class RequestController {
     @GetMapping("/{id}/updates")
     public List<UpdateDto> updates(@AuthenticationPrincipal AuthUser me, @PathVariable Long id) {
         return service.updates(me, id);
+    }
+
+    @DeleteMapping("/{id}/updates/{updateId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteComment(@AuthenticationPrincipal AuthUser me, @PathVariable Long id, @PathVariable Long updateId) {
+        service.deleteComment(me, id, updateId);
+    }
+
+    /** The assigned worker can't make the booked time: tells the student and the office, with a reason. */
+    @PostMapping("/{id}/decline-visit")
+    public UpdateDto declineVisit(@AuthenticationPrincipal AuthUser me, @PathVariable Long id,
+                                  @RequestBody java.util.Map<String, String> body) {
+        String reason = body.get("reason");
+        if (reason != null && reason.length() > 300) throw kz.sdu.dormfix.exception.ApiException.badRequest("Keep the reason under 300 characters");
+        return service.declineVisit(me, id, reason);
     }
 
     @PostMapping("/{id}/updates")

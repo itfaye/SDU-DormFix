@@ -28,4 +28,10 @@ public interface MaintenanceRequestRepository extends JpaRepository<MaintenanceR
     boolean existsByWorker_IdAndVisitDateAndVisitHourAndIdNot(Long workerId, LocalDate date, Integer hour, Long id);
 
     boolean existsByWorker_IdAndVisitDateAndVisitHour(Long workerId, LocalDate date, Integer hour);
+
+    List<MaintenanceRequest> findByWorker_IdAndVisitDateBetweenOrderByVisitDateAscVisitHourAsc(Long workerId, LocalDate from, LocalDate to);
+
+    List<MaintenanceRequest> findByWorker_IdAndVisitDateIsNullAndStatusIn(Long workerId, Collection<RequestStatus> statuses);
+
+    List<MaintenanceRequest> findByVisitDateAndVisitHourAndVisitRemindedFalseAndStatusIn(LocalDate date, Integer hour, Collection<RequestStatus> statuses);
 }

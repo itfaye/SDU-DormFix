@@ -54,6 +54,10 @@ public class Incident {
     @OrderBy("createdAt ASC")
     private List<IncidentReport> sameProblemReports = new ArrayList<>();
 
+    /** Created by the system from duplicate reports rather than by an administrator. */
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean auto;
+
     @Column(nullable = false)
     private Instant createdAt = Instant.now();
 

@@ -111,6 +111,21 @@ public class MessageService {
         return Mapper.direct(m);
     }
 
+    /** Administrators: delete chosen messages of one student's conversation, or the whole conversation. */
+    public DeletedDto delete(AuthUser me, ClearRequest dto) {
+        if (!me.isAdmin()) throw ApiException.forbidden("Only the dormitory office can delete private messages");
+        User student = conversationOwner(me, dto.studentId());
+        if (dto.all()) {
+            int n = (int) messages.countByStudent_Id(student.getId());
+            messages.deleteByStudent_Id(student.getId());
+            return new DeletedDto(n);
+        }
+        List<DirectMessage> found = messages.findAllById(dto.ids() == null ? List.<Long>of() : dto.ids()).stream()
+                .filter(m -> m.getStudent().getId().equals(student.getId())).toList();
+        messages.deleteAll(found);
+        return new DeletedDto(found.size());
+    }
+
     /** Conversations of the signed-in user: one for a student, the whole inbox for an administrator. */
     @Transactional(readOnly = true)
     public List<ConversationDto> conversations(AuthUser me) {

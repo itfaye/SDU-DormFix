@@ -14,6 +14,10 @@ public interface DirectMessageRepository extends JpaRepository<DirectMessage, Lo
 
     List<DirectMessage> findTop200ByStudent_IdOrderByIdDesc(Long studentId);
 
+    long countByStudent_Id(Long studentId);
+
+    void deleteByStudent_Id(Long studentId);
+
     /** Unread messages written by {@code senderRole} in one student's conversation. */
     long countByStudent_IdAndSender_RoleAndReadAtIsNull(Long studentId, Role senderRole);
 

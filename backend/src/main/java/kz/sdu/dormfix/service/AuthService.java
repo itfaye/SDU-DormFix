@@ -95,7 +95,10 @@ public class AuthService {
         }
         u.setFullName(req.fullName().trim());
         u.setPasswordHash(encoder.encode(req.password()));
-        u.setDorm(Locations.dorm(req.dorm()));
+        kz.sdu.dormfix.domain.Gender gender = req.gender() == null || req.gender().isBlank()
+                ? Locations.genderOfBlock(Locations.dorm(req.dorm())) : kz.sdu.dormfix.domain.Gender.valueOf(req.gender());
+        u.setGender(gender);
+        u.setDorm(Locations.dormFor(gender, req.dorm()));
         u.setRoom(Locations.livingRoom(req.room()));
         u.setEmailVerified(!confirm);
         u = users.save(u);
@@ -245,8 +248,25 @@ public class AuthService {
             if (dto.dorm() == null || dto.dorm().isBlank() || dto.room() == null || dto.room().isBlank()) {
                 throw ApiException.badRequest("Dorm and room are required for students");
             }
-            u.setDorm(Locations.dorm(dto.dorm()));
-            u.setRoom(Locations.livingRoom(dto.room()));
+            boolean hasHome = u.getDorm() != null && !u.getDorm().isBlank();
+            if (dto.gender() != null && !dto.gender().isBlank()) {
+                kz.sdu.dormfix.domain.Gender g = kz.sdu.dormfix.domain.Gender.valueOf(dto.gender());
+                if (Locations.genderOf(u) != null && Locations.genderOf(u) != g) {
+                    throw ApiException.badRequest("Gender cannot be changed here. Please contact the dormitory office.").forField("gender");
+                }
+                u.setGender(g);
+            }
+            String newDorm = Locations.dorm(dto.dorm());
+            String newRoom = Locations.livingRoom(dto.room());
+            if (hasHome) {
+                if (!newDorm.equals(u.getDorm()) || !newRoom.equals(u.getRoom())) {
+                    throw ApiException.badRequest("To move to another room, send a room change request. The dormitory office will confirm it.");
+                }
+            } else {
+                u.setDorm(Locations.dormFor(Locations.genderOf(u), newDorm));
+                u.setRoom(newRoom);
+                if (u.getGender() == null) u.setGender(Locations.genderOfBlock(u.getDorm()));
+            }
         }
         return Mapper.user(u);
     }

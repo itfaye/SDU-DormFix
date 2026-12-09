@@ -68,6 +68,9 @@ public class IncidentService {
 
     public IncidentDto changeStatus(AuthUser me, Long id, IncidentStatus status) {
         Incident inc = load(id);
+        if (inc.getWorker() == null && status != IncidentStatus.OPEN) {
+            throw ApiException.badRequest(inc.getCode() + " has no worker yet. Assign one first.");
+        }
         User admin = userService.get(me.id());
         inc.setStatus(status);
         inc.setUpdatedAt(Instant.now());

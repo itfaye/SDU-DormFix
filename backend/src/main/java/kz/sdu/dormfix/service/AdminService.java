@@ -5,6 +5,7 @@ import kz.sdu.dormfix.dto.Dtos.*;
 import kz.sdu.dormfix.exception.ApiException;
 import kz.sdu.dormfix.repository.MaintenanceRequestRepository;
 import kz.sdu.dormfix.repository.UserRepository;
+import kz.sdu.dormfix.repository.WorkerRatingRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,9 +29,12 @@ public class AdminService {
     private final UserRepository userRepo;
     private final PasswordEncoder encoder;
     private final NotificationService notifications;
+    private final WorkerRatingRepository ratings;
 
     public AdminService(MaintenanceRequestRepository requests, UserService userService, BookingRules rules,
-                        UserRepository userRepo, PasswordEncoder encoder, NotificationService notifications) {
+                        UserRepository userRepo, PasswordEncoder encoder, NotificationService notifications,
+                        WorkerRatingRepository ratings) {
+        this.ratings = ratings;
         this.notifications = notifications;
         this.requests = requests;
         this.userService = userService;
@@ -99,7 +103,8 @@ public class AdminService {
 
         List<MaintenanceRequest> resolved = list.stream().filter(r -> r.getStatus().isResolved()).toList();
         long completed = resolved.stream().filter(r -> r.getStatus() == RequestStatus.COMPLETED).count();
-        List<MaintenanceRequest> rated = list.stream().filter(r -> r.getRating() != null).toList();
+        // Ratings come from their own permanent records, so deleting finished requests never changes them.
+        List<WorkerRating> rated = ratings.findByCreatedAtGreaterThanEqual(since);
 
         Map<Category, Long> byCategory = new EnumMap<>(Category.class);
         Map<Category, Double> hoursByCategory = new EnumMap<>(Category.class);
@@ -126,13 +131,22 @@ public class AdminService {
                     .filter(r -> r.getWorker() != null && r.getWorker().getId().equals(w.getId())).toList();
             List<MaintenanceRequest> done = mine.stream().filter(r -> r.getStatus().isResolved()).toList();
             return new WorkerStats(w.getId(), w.getFullName(), w.getSpecialty(), mine.size(), done.size(),
-                    avg(done, AdminService::hours), avgRating(mine));
+                    avg(done, AdminService::hours), avgRating(rated.stream().filter(x -> x.getWorker().getId().equals(w.getId())).toList()));
         }).toList();
+
+        Map<LocalDate, Long> doneCounts = requests.findAll().stream()
+                .filter(r -> r.getStatus().isResolved() && r.getCompletedAt() != null && !r.getCompletedAt().isBefore(since))
+                .collect(Collectors.groupingBy(r -> LocalDate.ofInstant(r.getCompletedAt(), rules.zone()), Collectors.counting()));
+        List<DayCount> resolvedPerDay = new ArrayList<>();
+        for (int i = 0; i < days; i++) {
+            LocalDate d = firstDay.plusDays(i);
+            resolvedPerDay.add(new DayCount(d, doneCounts.getOrDefault(d, 0L)));
+        }
 
         double rate = list.isEmpty() ? 0 : (double) resolved.size() / list.size();
         return new StatsDto(days, list.size(), resolved.size(), completed, resolved.size() - completed,
-                rate, avg(resolved, AdminService::hours), avgRating(list), rated.size(),
-                byCategory, byStatus, hoursByCategory, perDay, workers);
+                rate, avg(resolved, AdminService::hours), avgRating(rated), rated.size(),
+                byCategory, byStatus, hoursByCategory, perDay, workers, resolvedPerDay);
     }
 
     public List<StudentDto> students() {
@@ -184,7 +198,7 @@ public class AdminService {
                 LocalDate d = from.plusDays(i);
                 int n = (int) booked.stream().filter(r -> r.getWorker() != null
                         && r.getWorker().getId().equals(w.getId()) && d.equals(r.getVisitDate())).count();
-                loads.add(new DayLoad(d, n, capacity));
+                loads.add(new DayLoad(d, n, capacity, 0));
             }
             result.add(new WorkerSchedule(Mapper.worker(w), loads));
         }
@@ -220,8 +234,8 @@ public class AdminService {
         return list.isEmpty() ? null : list.stream().mapToDouble(f::apply).average().orElse(0);
     }
 
-    private static Double avgRating(List<MaintenanceRequest> list) {
-        OptionalDouble d = list.stream().filter(r -> r.getRating() != null).mapToInt(MaintenanceRequest::getRating).average();
+    private static Double avgRating(List<WorkerRating> list) {
+        OptionalDouble d = list.stream().mapToInt(WorkerRating::getRating).average();
         return d.isPresent() ? d.getAsDouble() : null;
     }
 

@@ -16,7 +16,8 @@ public final class Mapper {
 
     public static UserDto user(User u) {
         return new UserDto(u.getId(), u.getFullName(), u.getEmail(), u.getRole(),
-                u.getDorm(), u.getRoom(), u.getSpecialty(), u.getCategories(), u.getPhone());
+                u.getDorm(), u.getRoom(), u.getSpecialty(), u.getCategories(), u.getPhone(),
+                u.getRole() == Role.STUDENT && Locations.genderOf(u) != null ? Locations.genderOf(u).name() : null);
     }
 
     public static WorkerDto worker(User u) {
@@ -50,13 +51,13 @@ public final class Mapper {
                 i.getCreatedAt(), i.getUpdatedAt(), i.getResolvedAt(),
                 i.getSameProblemReports().stream().map(r -> new SameProblemDto(r.getStudent().getId(),
                         r.getStudent().getFullName(), r.getStudent().getDorm(), r.getStudent().getRoom(),
-                        r.getCreatedAt())).toList());
+                        r.getCreatedAt())).toList(), i.isAuto());
     }
 
     public static ChatMessageDto chat(ChatMessage m) {
         User a = m.getAuthor();
         String room = a.getRole() == Role.STUDENT && a.getDorm() != null ? a.getDorm() + "-" + a.getRoom() : null;
-        return new ChatMessageDto(m.getId(), m.getText(), a.getId(), a.getFullName(), a.getRole(), room, m.getCreatedAt());
+        return new ChatMessageDto(m.getId(), m.getText(), a.getId(), a.getFullName(), a.getRole(), room, m.getCreatedAt(), m.getDorm());
     }
 
     public static DirectMessageDto direct(DirectMessage m) {

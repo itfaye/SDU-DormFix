@@ -55,4 +55,11 @@ public class NotificationService {
     public void markAllRead(Long userId) {
         notifications.markAllRead(userId);
     }
+
+    /** Deletes the user's own notifications: the chosen ones, or all of them. Other people's are never touched. */
+    @Transactional
+    public int delete(Long userId, java.util.List<Long> ids, boolean all) {
+        if (all) return notifications.deleteAllOf(userId);
+        return ids == null || ids.isEmpty() ? 0 : notifications.deleteOf(userId, ids);
+    }
 }

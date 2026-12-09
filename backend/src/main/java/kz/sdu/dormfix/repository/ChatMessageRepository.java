@@ -7,7 +7,11 @@ import java.util.List;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
 
-    List<ChatMessage> findTop200ByOrderByIdDesc();
+    List<ChatMessage> findTop200ByDormOrderByIdDesc(String dorm);
 
-    List<ChatMessage> findByIdGreaterThanOrderByIdAsc(Long id);
+    long countByDorm(String dorm);
+
+    void deleteByDorm(String dorm);
+
+    List<ChatMessage> findByDormAndIdGreaterThanOrderByIdAsc(String dorm, Long id);
 }

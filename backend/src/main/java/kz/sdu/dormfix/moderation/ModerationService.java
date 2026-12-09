@@ -84,6 +84,19 @@ public class ModerationService {
         return events.findTop100ByOrderByIdDesc().stream().map(ModerationService::toDto).toList();
     }
 
+    /** Deletes chosen entries of the log, or all of them. Returns how many were removed. */
+    @Transactional
+    public int delete(List<Long> ids, boolean all) {
+        if (all) {
+            int n = (int) events.count();
+            events.deleteAllInBatch();
+            return n;
+        }
+        List<ModerationEvent> found = events.findAllById(ids == null ? List.of() : ids);
+        events.deleteAll(found);
+        return found.size();
+    }
+
     private static ModerationEventDto toDto(ModerationEvent e) {
         User u = e.getUser();
         String room = u.getRole() == Role.STUDENT && u.getDorm() != null ? u.getDorm() + "-" + u.getRoom() : null;

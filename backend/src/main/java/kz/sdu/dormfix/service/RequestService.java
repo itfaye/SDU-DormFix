@@ -9,6 +9,7 @@ import kz.sdu.dormfix.repository.DirectMessageRepository;
 import kz.sdu.dormfix.repository.MaintenanceRequestRepository;
 import kz.sdu.dormfix.repository.NotificationRepository;
 import kz.sdu.dormfix.repository.RequestUpdateRepository;
+import kz.sdu.dormfix.repository.WorkerRatingRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,11 +35,15 @@ public class RequestService {
     private final BookingRules rules;
     private final ModerationService moderation;
     private final FileStorageService files;
+    private final WorkerRatingRepository ratings;
+    private final ScheduleService schedule;
 
     public RequestService(MaintenanceRequestRepository requests, RequestUpdateRepository updates,
                           NotificationRepository notificationRepo, DirectMessageRepository directMessages, UserService userService,
                           NotificationService notifications, BookingRules rules, ModerationService moderation,
-                          FileStorageService files) {
+                          FileStorageService files, WorkerRatingRepository ratings, ScheduleService schedule) {
+        this.schedule = schedule;
+        this.ratings = ratings;
         this.moderation = moderation;
         this.files = files;
         this.requests = requests;
@@ -85,7 +90,9 @@ public class RequestService {
         r.setDescription(dto.description() == null ? null : dto.description().trim());
         r.setCategory(dto.category());
         r.setPriority(dto.priority());
-        r.setDorm(Locations.dorm(dto.dorm()));
+        // The dormitory is always the student's own: to report in another one they must move first (room change request).
+        // The room may differ (a shared room of their own dormitory).
+        r.setDorm(Locations.dorm(reporter.getDorm()));
         r.setRoom(Locations.room(dto.room()));
         r.setReporter(reporter);
 
@@ -105,9 +112,13 @@ public class RequestService {
             if (requests.existsByWorker_IdAndVisitDateAndVisitHour(worker.getId(), dto.visitDate(), dto.visitHour())) {
                 throw ApiException.conflict("This time slot was just booked. Please choose another one.");
             }
+            if (schedule.isBlocked(worker.getId(), dto.visitDate(), dto.visitHour())) {
+                throw ApiException.conflict(worker.getFullName() + " is not available at that time. Please choose another one.");
+            }
             r.setWorker(worker);
             r.setVisitDate(dto.visitDate());
             r.setVisitHour(dto.visitHour());
+            r.setVisitReminded(false);
             r.setStatus(RequestStatus.ASSIGNED);
         } else if (dto.visitDate() != null || dto.visitHour() != null) {
             throw ApiException.badRequest("Choose a worker to book a visit");
@@ -174,6 +185,7 @@ public class RequestService {
             r.setCompletedAt(null);
             r.setRating(null);
             r.setRatingFeedback(null);
+            ratings.deleteByRequestId(r.getId()); // the rating no longer counts
         }
         r.touch();
 
@@ -209,6 +221,10 @@ public class RequestService {
         String feedback = feedbackText == null ? "" : feedbackText.trim();
         r.setRatingFeedback(feedback.isEmpty() ? null : feedback);
         r.touch();
+        // The rating goes to whoever is assigned now, i.e. the worker who really did the job after any replacement.
+        if (r.getWorker() != null && !ratings.existsByRequestId(r.getId())) {
+            ratings.save(new WorkerRating(r.getWorker(), r.getId(), Mapper.number(r), rating, Instant.now()));
+        }
         addStatusUpdate(r, userService.get(me.id()), "Repair confirmed. Rating: " + "★".repeat(rating) + "."
                 + (feedback.isEmpty() ? "" : " \"" + feedback + "\""), RequestStatus.CONFIRMED);
         notifications.notify(r.getWorker(), "Student confirmed the repair",
@@ -226,7 +242,8 @@ public class RequestService {
         if (!worker.isActive()) {
             throw ApiException.badRequest(worker.getFullName() + "'s account is deactivated").forField("workerId");
         }
-        if (!worker.getCategories().contains(r.getCategory())) {
+        // "Other" has no specialist, so anybody may take it; every other category needs a matching worker.
+        if (r.getCategory() != Category.OTHER && !worker.getCategories().contains(r.getCategory())) {
             throw ApiException.badRequest(worker.getFullName() + " doesn't handle " + r.getCategory().getLabel()).forField("workerId");
         }
         boolean hasVisit = dto.visitDate() != null || dto.visitHour() != null;
@@ -235,29 +252,38 @@ public class RequestService {
             if (requests.existsByWorker_IdAndVisitDateAndVisitHourAndIdNot(worker.getId(), dto.visitDate(), dto.visitHour(), r.getId())) {
                 throw ApiException.conflict(worker.getFullName() + " is already booked at that time");
             }
+            if (schedule.isBlocked(worker.getId(), dto.visitDate(), dto.visitHour())) {
+                throw ApiException.conflict(worker.getFullName() + " is off at that time");
+            }
         }
         User previous = r.getWorker();
+        String oldVisit = r.hasVisit() ? visit(r) : null;
         r.setWorker(worker);
         if (hasVisit) {
             r.setVisitDate(dto.visitDate());
             r.setVisitHour(dto.visitHour());
+            r.setVisitReminded(false);
         } else {
             r.clearVisit();
         }
         if (dto.priority() != null) r.setPriority(dto.priority());
-        boolean becameAssigned = r.getStatus() == RequestStatus.NEW;
+        boolean replaced = previous != null && !previous.getId().equals(worker.getId());
+        // A replacement has not started yet, even when the first worker already had.
+        boolean becameAssigned = r.getStatus() == RequestStatus.NEW || (replaced && r.getStatus() == RequestStatus.IN_PROGRESS);
         if (becameAssigned) r.setStatus(RequestStatus.ASSIGNED);
         r.touch();
         requests.saveAndFlush(r);
 
         String when = r.hasVisit() ? " for " + visit(r) : "";
         addUpdate(r, userService.get(me.id()), UpdateType.STATUS,
-                "Assigned to " + worker.getFullName() + when + ". Priority: " + r.getPriority().name().toLowerCase() + ".",
+                (replaced ? "Worker changed: " + previous.getFullName() + " → " + worker.getFullName() + when
+                        : "Assigned to " + worker.getFullName() + when) + ". Priority: " + r.getPriority().name().toLowerCase() + ".",
                 null, becameAssigned ? RequestStatus.ASSIGNED : null);
-        notifications.notify(worker, "New task assigned", r.getTitle() + when + " · Dorm " + r.getDorm() + ", room " + r.getRoom(), r.getId());
+        boolean rescheduled = !replaced && previous != null && oldVisit != null && r.hasVisit() && !oldVisit.equals(visit(r));
+        notifications.notify(worker, rescheduled ? "Visit rescheduled" : "New task assigned", r.getTitle() + when + " · Dorm " + r.getDorm() + ", room " + r.getRoom(), r.getId());
         notifications.notify(r.getReporter(), r.hasVisit() ? "Visit booked" : "Specialist assigned",
                 worker.getFullName() + (r.hasVisit() ? " will come on " + visit(r) + "." : " will contact you about a time."), r.getId());
-        if (previous != null && !previous.getId().equals(worker.getId())) {
+        if (replaced) {
             notifications.notify(previous, "Task reassigned", r.getTitle() + " was given to another worker.", r.getId());
         }
         return Mapper.request(r);
@@ -330,6 +356,21 @@ public class RequestService {
                 });
     }
 
+    /** Administrators remove a comment (not a status step of the timeline); its photos are removed with it. */
+    public void deleteComment(AuthUser me, Long requestId, Long updateId) {
+        if (!me.isAdmin()) throw ApiException.forbidden("Only administrators can delete comments");
+        MaintenanceRequest r = load(requestId);
+        RequestUpdate u = r.getUpdates().stream().filter(x -> x.getId().equals(updateId)).findFirst()
+                .orElseThrow(() -> ApiException.notFound("Comment"));
+        if (u.getType() != UpdateType.COMMENT) throw ApiException.badRequest("Only comments can be deleted, not status changes");
+        List<String> photos = new ArrayList<>(u.getPhotoUrls());
+        r.getUpdates().remove(u);
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override public void afterCommit() { files.delete(photos); }
+                });
+    }
+
     public UpdateDto comment(AuthUser me, Long id, String text, List<String> photoUrls) {
     MaintenanceRequest r = loadVisible(me, id);
     User author = userService.get(me.id());
@@ -339,6 +380,23 @@ public class RequestService {
     if (!isReporter(me, r)) notifications.notify(r.getReporter(), title, r.getTitle(), r.getId());
     if (r.getWorker() != null && !isWorkerOf(me, r)) notifications.notify(r.getWorker(), title, r.getTitle(), r.getId());
     return Mapper.update(u);
+    }
+
+    /**
+     * "I can't come at this time" (the worker of an Assigned visit only): the reason goes into the request's comments,
+     * and the student and the administrators are told so the visit can be moved. The assignment itself does not change.
+     */
+    public UpdateDto declineVisit(AuthUser me, Long id, String reason) {
+        MaintenanceRequest r = loadVisible(me, id);
+        if (!me.isWorker() || !isWorkerOf(me, r)) throw ApiException.forbidden("Only the assigned worker can do this");
+        if (r.getStatus() != RequestStatus.ASSIGNED) throw ApiException.badRequest("Only a visit that has not started can be declined");
+        if (reason == null || reason.isBlank()) throw ApiException.badRequest("Say why you can't come");
+        User worker = userService.get(me.id());
+        String text = "Can't come" + (r.hasVisit() ? " on " + visit(r) : "") + ": " + reason.trim();
+        RequestUpdate u = addUpdate(r, worker, UpdateType.COMMENT, text, null);
+        notifications.notify(r.getReporter(), "The visit may be moved", worker.getFullName() + " can't come at the booked time. The office will agree a new one.", r.getId());
+        notifications.notifyAdmins("Worker can't come", worker.getFullName() + " · " + r.getTitle() + " · " + reason.trim(), r.getId());
+        return Mapper.update(u);
     }
 
     // ---------- helpers ----------

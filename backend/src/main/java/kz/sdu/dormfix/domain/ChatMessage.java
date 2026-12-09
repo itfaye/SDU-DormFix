@@ -23,6 +23,10 @@ public class ChatMessage {
     @JoinColumn(name = "author_id")
     private User author;
 
+    /** The block (A-D) whose chat this message belongs to. Messages from before block chats have none. */
+    @Column(length = 10)
+    private String dorm;
+
     @Column(nullable = false, length = 1000)
     private String text;
 

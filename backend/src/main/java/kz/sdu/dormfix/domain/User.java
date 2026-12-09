@@ -45,6 +45,11 @@ public class User {
     @Column(length = 20)
     private String room;
 
+    /** Students only. Decides which blocks may be chosen (women A and B, men C and D). Older accounts: see Locations. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private Gender gender;
+
     /** Workers only, e.g. "Plumber". */
     @Column(length = 60)
     private String specialty;

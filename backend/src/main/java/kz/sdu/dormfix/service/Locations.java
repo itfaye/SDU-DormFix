@@ -35,6 +35,33 @@ public final class Locations {
         public String getLabel() { return label; }
     }
 
+    /** Women live in blocks A and B, men in blocks C and D. */
+    public static Set<String> blocksFor(kz.sdu.dormfix.domain.Gender gender) {
+        if (gender == null) return DORMS;
+        return gender == kz.sdu.dormfix.domain.Gender.FEMALE ? Set.of("A", "B") : Set.of("C", "D");
+    }
+
+    /** The gender a block is meant for. */
+    public static kz.sdu.dormfix.domain.Gender genderOfBlock(String dorm) {
+        return "A".equals(dorm) || "B".equals(dorm) ? kz.sdu.dormfix.domain.Gender.FEMALE : kz.sdu.dormfix.domain.Gender.MALE;
+    }
+
+    /** The student's gender: the stored one, or for older accounts the one their block is meant for. */
+    public static kz.sdu.dormfix.domain.Gender genderOf(kz.sdu.dormfix.domain.User u) {
+        if (u.getGender() != null) return u.getGender();
+        return u.getDorm() == null || u.getDorm().isBlank() ? null : genderOfBlock(u.getDorm());
+    }
+
+    /** A block the given student may live in (their gender decides); returns it upper-cased. */
+    public static String dormFor(kz.sdu.dormfix.domain.Gender gender, String value) {
+        String d = dorm(value);
+        if (gender != null && !blocksFor(gender).contains(d)) {
+            throw ApiException.badRequest(gender == kz.sdu.dormfix.domain.Gender.FEMALE
+                    ? "Women live in blocks A and B" : "Men live in blocks C and D").forField("dorm");
+        }
+        return d;
+    }
+
     private Locations() {}
 
     /** A dormitory letter, upper-cased: "b" becomes "B". */

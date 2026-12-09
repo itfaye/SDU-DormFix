@@ -25,16 +25,19 @@ public final class Dtos {
             @NotBlank @Email @Pattern(regexp = "(?i).+@sdu\\.edu\\.kz$", message = "use your @sdu.edu.kz email") String email,
             @NotBlank @Size(min = 8, max = 100, message = "use at least 8 characters") String password,
             @NotBlank @Size(max = 10) String dorm,
-            @NotBlank @Size(max = 20) String room) {}
+            @NotBlank @Size(max = 20) String room,
+            @Pattern(regexp = "^$|FEMALE|MALE", message = "choose female or male") String gender) {}
 
     public record ProfileUpdate(
             @NotBlank @Size(max = 100) String fullName,
             @Size(max = 10) String dorm,
             @Size(max = 20) String room,
+            @Pattern(regexp = "^$|FEMALE|MALE", message = "choose female or male") String gender,
             @Size(max = 20) @Pattern(regexp = "^$|^[+0-9 ()-]{7,20}$", message = "enter a valid phone number, for example +7 701 555 0214") String phone) {}
 
     public record UserDto(Long id, String fullName, String email, Role role,
-                          String dorm, String room, String specialty, Set<Category> categories, String phone) {}
+                          String dorm, String room, String specialty, Set<Category> categories, String phone,
+                          String gender) {}
 
     public record ChangePasswordRequest(
             @NotBlank String currentPassword,
@@ -84,7 +87,29 @@ public final class Dtos {
 
     public record SlotsDto(Long workerId, LocalDate date, List<Integer> hours, List<Integer> booked) {}
 
-    public record DayLoad(LocalDate date, int booked, int capacity) {}
+    public record DayLoad(LocalDate date, int booked, int capacity, int blocked) {}
+
+    /** What one hour of a worker's day looks like: FREE, BOOKED (with its request), BLOCKED (time off) or PAST (free but gone). */
+    public record SlotInfo(int hour, String state, boolean past, SlotRequest request) {}
+
+    public record SlotRequest(Long id, String number, String title, String reporterName, String dorm, String room, RequestStatus status) {}
+
+    public record DayPlan(LocalDate date, List<SlotInfo> slots, int booked, int blocked, int free) {}
+
+    public record WorkerWeek(WorkerDto worker, List<DayPlan> days) {}
+
+    public record VisitRef(Long requestId, String number, String title, LocalDate date, int hour) {}
+
+    public record SlotRef(LocalDate date, int hour) {}
+
+    /** One row of the team schedule: week load, whether the worker is busy now, the next visit and the next free hour. */
+    public record WorkerOverview(WorkerDto worker, List<DayLoad> days, int weekBooked, int weekFree, int weekBlocked,
+                                 boolean busyNow, boolean blockedNow, VisitRef next, Long minutesToNext, SlotRef nextFree) {}
+
+    /** Block ({@code blocked=true}) or release some hours of one day for a worker. */
+    public record BlockInput(LocalDate date, List<Integer> hours, boolean blocked) {}
+
+    public record BlockResult(int changed, List<Integer> skipped) {}
 
     public record WorkerSchedule(WorkerDto worker, List<DayLoad> days) {}
 
@@ -145,6 +170,15 @@ public final class Dtos {
 
     // ---------- incidents ----------
 
+    /** One visit in a worker's agenda: when, where, what, for whom. */
+    public record AgendaItem(Long id, String number, String title, String description, Category category, String categoryLabel,
+                             Priority priority, RequestStatus status, LocalDate date, Integer hour, Integer endHour,
+                             String dorm, String room, Integer floor, String placeType, String address,
+                             String reporterName, String reporterPhone, String incidentCode, List<String> comments) {}
+
+    /** {@code items}: visits in the requested period; {@code unscheduled}: tasks assigned without a time yet. */
+    public record WorkerAgenda(LocalDate from, LocalDate to, List<AgendaItem> items, List<AgendaItem> unscheduled) {}
+
     public record CreateIncident(
             @NotBlank @Size(max = 120) String title,
             @NotBlank @Size(max = 120) String location,
@@ -161,7 +195,7 @@ public final class Dtos {
                               Priority priority, IncidentStatus status, WorkerDto worker,
                               List<RequestDto> requests,
                               Instant createdAt, Instant updatedAt, Instant resolvedAt,
-                              List<SameProblemDto> sameProblem) {}
+                              List<SameProblemDto> sameProblem, boolean auto) {}
 
     /** For administrators: a student who said "I have the same problem" about an incident. */
     public record SameProblemDto(Long studentId, String studentName, String dorm, String room, Instant joinedAt) {}
@@ -171,7 +205,7 @@ public final class Dtos {
      * of other residents, only how many students are affected.
      */
     public record KnownProblemDto(Long id, String code, String title, String location, String description,
-                                  IncidentStatus status, long affected, boolean joined) {}
+                                  IncidentStatus status, long affected, boolean joined, String kind) {}
 
     // ---------- chat, notices, notifications ----------
 
@@ -191,10 +225,22 @@ public final class Dtos {
     public record ConversationDto(Long studentId, String studentName, String dorm, String room, boolean active,
                                   String lastText, Role lastSenderRole, Instant lastAt, long unread) {}
 
+    /** Delete chosen messages ({@code ids}) or everything of a chat ({@code all}); {@code dorm} / {@code studentId} name the chat. */
+    public record ClearRequest(List<Long> ids, boolean all, String dorm, Long studentId) {}
+
+    public record DeletedDto(int count) {}
+
+    public record ChatPost(@NotBlank @Size(max = 1000) String text, @Size(max = 10) String dorm) {}
+
+    public record RoomChangeInput(@NotBlank @Size(max = 10) String dorm, @NotBlank @Size(max = 20) String room) {}
+
+    public record RoomChangeDto(Long id, Long studentId, String studentName, String fromDorm, String fromRoom,
+                                String toDorm, String toRoom, String status, Instant createdAt, Instant decidedAt) {}
+
     public record SendMessage(@NotBlank @Size(max = 1000) String text) {}
 
     public record ChatMessageDto(Long id, String text, Long authorId, String authorName,
-                                 Role authorRole, String authorRoom, Instant createdAt) {}
+                                 Role authorRole, String authorRoom, Instant createdAt, String dorm) {}
 
     public record ModerationEventDto(Long id, Long userId, String userName, Role userRole, String userRoom,
                                      String channel, String text, String reason, Instant createdAt) {}
@@ -219,5 +265,16 @@ public final class Dtos {
                            double resolutionRate, Double avgResolutionHours, Double avgRating, long ratedCount,
                            Map<Category, Long> byCategory, Map<RequestStatus, Long> byStatus,
                            Map<Category, Double> avgHoursByCategory,
-                           List<DayCount> perDay, List<WorkerStats> workers) {}
+                           List<DayCount> perDay, List<WorkerStats> workers, List<DayCount> resolvedPerDay) {}
+
+    /** One worker's all-time load for the Statistics page. */
+    public record WorkerLoad(Long id, String name, String specialty, boolean active, long activeRequests, long resolved,
+                             Double avgHours, Double avgRating, long ratings) {}
+
+    /** All-time totals, counted live from the database. */
+    public record OverviewDto(long users, long students, long workers, long activeWorkers, long admins,
+                              long requests, long active, long awaiting, long inProgress, long finished, long confirmed,
+                              Double avgRating, long ratedCount,
+                              Map<Category, Long> byCategory, Map<RequestStatus, Long> byStatus, List<WorkerLoad> workerLoad,
+                              long chatMessages, long privateMessages, long incidents, long notices) {}
 }
