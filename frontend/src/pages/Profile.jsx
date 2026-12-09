@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { DormField, RoomField } from "../components/LocationFields.jsx";
 import Icon from "../components/Icon.jsx";
-import { ErrorBox, FieldError, PageHead } from "../components/ui.jsx";
+import { ErrorBox, FieldError, PageHead, Segmented } from "../components/ui.jsx";
+import RoomChange from "../components/RoomChange.jsx";
+import { BLOCKS_FOR, GENDER } from "../rooms.js";
 import { useAuth } from "../auth.jsx";
 import { useToast } from "../toast.jsx";
 import { api, setToken } from "../api.js";
@@ -10,7 +12,7 @@ import { CATEGORIES, ROLE } from "../constants.js";
 export default function Profile() {
   const { user, setUser, logout } = useAuth();
   const toast = useToast();
-  const [f, setF] = useState({ fullName: user.fullName, dorm: user.dorm || "", room: user.room || "", phone: user.phone || "" });
+  const [f, setF] = useState({ fullName: user.fullName, dorm: user.dorm || "", room: user.room || "", gender: user.gender || "", phone: user.phone || "" });
   const [error, setError] = useState("");
   const [fields, setFields] = useState({});
   const isStudent = user.role === "STUDENT";
@@ -31,7 +33,7 @@ export default function Profile() {
 
   return (
     <>
-      <PageHead title="Profile" sub={isStudent ? "Your details are added to new requests automatically." : "Your account details."} />
+      <PageHead title="Profile" sub={isStudent ? "Your phone and room are added to new requests automatically." : "Your account details."} />
       <div className="grid2">
         <form className="card" onSubmit={save}>
           <h3>Personal information</h3>
@@ -41,11 +43,18 @@ export default function Profile() {
             <input required maxLength={100} value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} />
             <FieldError error={fields.fullName} />
           </label>
-          {isStudent && (
-            <div className="fgrid">
-              <DormField value={f.dorm} onChange={(v) => setF({ ...f, dorm: v })} error={fields.dorm} />
-              <RoomField living value={f.room} onChange={(v) => setF({ ...f, room: v })} error={fields.room} />
-            </div>
+          {isStudent && user.dorm && <RoomChange user={user} />}
+          {isStudent && !user.dorm && (
+            <>
+              <div className={`fbox ${fields.gender ? "bad" : ""}`}><span>I am</span>
+                <Segmented options={GENDER} value={f.gender || ""} onChange={(g) => setF({ ...f, gender: g, dorm: BLOCKS_FOR[g].includes(f.dorm) ? f.dorm : "" })} />
+                <FieldError error={fields.gender} />
+              </div>
+              <div className="fgrid">
+                <DormField label="Block" blocks={f.gender ? BLOCKS_FOR[f.gender] : []} value={f.dorm} onChange={(v) => setF({ ...f, dorm: v })} error={fields.dorm} />
+                <RoomField living value={f.room} onChange={(v) => setF({ ...f, room: v })} error={fields.room} />
+              </div>
+            </>
           )}
           {user.role !== "ADMIN" && (
             <label className={`fbox ${fields.phone ? "bad" : ""}`}><span>Phone (optional)</span>
@@ -63,6 +72,7 @@ export default function Profile() {
           <dl className="kv">
             <dt>Email</dt><dd>{user.email}</dd>
             <dt>Role</dt><dd>{ROLE[user.role]}</dd>
+            {user.role === "STUDENT" && user.gender && <><dt>Gender</dt><dd>{GENDER[user.gender]}</dd></>}
             {user.role === "WORKER" && <><dt>Specialty</dt><dd>{user.specialty}</dd>
               <dt>Categories</dt><dd>{[...user.categories].map((c) => CATEGORIES[c]?.name).join(", ")}</dd></>}
           </dl>

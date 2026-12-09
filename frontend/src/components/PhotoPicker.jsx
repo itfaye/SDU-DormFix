@@ -5,8 +5,28 @@ import { fileUrl, uploadFiles } from "../api.js";
 const MAX = 5;
 const MAX_MB = 10;
 
-/** Pick, upload, preview and remove up to 5 photos. `value` is an array of already-uploaded URLs. */
-export default function PhotoPicker({ value, onChange }) {
+/** The small previews of chosen photos, with a remove button on each. */
+export function PhotoThumbs({ value, onChange }) {
+  if (!value.length) return null;
+  const remove = (url) => onChange(value.filter((u) => u !== url));
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+      {value.map((url) => (
+        <div key={url} style={{ position: "relative" }}>
+          <img src={fileUrl(url)} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8 }} />
+          <button type="button" onClick={() => remove(url)} aria-label="Remove photo"
+                  style={{
+                    position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: "50%",
+                    border: "none", background: "var(--ink)", color: "var(--bg)", cursor: "pointer", lineHeight: 1,
+                  }}>×</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Pick, upload and preview up to 5 photos. With `thumbsAbove` the previews are drawn by the caller (above the text box). */
+export default function PhotoPicker({ value, onChange, thumbsAbove = false }) {
   const inputRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -50,22 +70,9 @@ export default function PhotoPicker({ value, onChange }) {
     if (value.length < MAX && !busy) handle(Array.from(e.dataTransfer.files || []));
   };
 
-  const remove = (url) => onChange(value.filter((u) => u !== url));
-
   return (
     <div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: value.length ? 10 : 0 }}>
-        {value.map((url) => (
-          <div key={url} style={{ position: "relative" }}>
-            <img src={fileUrl(url)} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8 }} />
-            <button type="button" onClick={() => remove(url)} aria-label="Remove photo"
-                    style={{
-                      position: "absolute", top: -6, right: -6, width: 20, height: 20, borderRadius: "50%",
-                      border: "none", background: "var(--ink)", color: "var(--bg)", cursor: "pointer", lineHeight: 1,
-                    }}>×</button>
-          </div>
-        ))}
-      </div>
+      {!thumbsAbove && <PhotoThumbs value={value} onChange={onChange} />}
       {value.length < MAX && (
         <div role="button" tabIndex={0} onClick={busy ? undefined : pick}
              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } }}

@@ -13,7 +13,7 @@ import {
   CATEGORIES, PRIORITY, ROLE, STATUS, STATUS_ORDER, fmtTime, fmtVisit, initials, stars, ymd,
 } from "../constants.js";
 
-import PhotoPicker from "../components/PhotoPicker.jsx";
+import PhotoPicker, { PhotoThumbs } from "../components/PhotoPicker.jsx";
 
 export default function RequestDetails() {
   const { id } = useParams();
@@ -94,6 +94,16 @@ export default function RequestDetails() {
       await api(`/requests/${id}`, { method: "DELETE" });
       toast(user.role === "ADMIN" ? "Request deleted" : "Request cancelled");
       navigate("/requests");
+    } catch (e) {
+      toast(e.message);
+    }
+  };
+
+  const removeComment = async (u) => {
+    if (!window.confirm("Delete this comment? This cannot be undone.")) return;
+    try {
+      await api(`/requests/${id}/updates/${u.id}`, { method: "DELETE" });
+      updates.reload();
     } catch (e) {
       toast(e.message);
     }
@@ -209,31 +219,33 @@ export default function RequestDetails() {
                   <div className="ava">{initials(u.authorName)}</div>
                   <div>
                     <div className="h"><b>{u.authorName}</b> · {ROLE[u.authorRole]} · {fmtTime(u.createdAt)}</div>
-                    <div className="txt">{u.text}</div>
                     {u.photoUrls?.length > 0 && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 6 }}>
-                    {u.photoUrls.map((url) => (
-                    <a key={url} href={fileUrl(url)} target="_blank" rel="noreferrer">
-                    <img src={fileUrl(url)} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 8 }} />
-                    </a>
-                    ))}
-                    </div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "6px 0" }}>
+                        {u.photoUrls.map((url) => (
+                          <a key={url} href={fileUrl(url)} target="_blank" rel="noreferrer">
+                            <img src={fileUrl(url)} alt="Attached photo" style={{ width: 120, height: 120, objectFit: "cover", borderRadius: 10 }} />
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                    <div className="txt">{u.text}</div>
+                    {user.role === "ADMIN" && u.type === "COMMENT" && (
+                      <button type="button" className="msgdel" style={{ marginLeft: 0 }} onClick={() => removeComment(u)}>Delete comment</button>
                     )}
                   </div>
                 </div>
               ))}
               {updates.data?.length === 0 && <p className="cs">No updates yet.</p>}
             </div>
+            <PhotoThumbs value={commentPhotos} onChange={setCommentPhotos} />
             <textarea ref={commentRef} className="box" maxLength={2000} placeholder="Add a comment or question" value={comment}
                       onChange={(e) => setComment(e.target.value)} aria-label="Comment" />
-            
-            <PhotoPicker value={commentPhotos} onChange={setCommentPhotos} />
-<button className="btn sec sm" style={{ marginTop: 8 }} onClick={postComment} disabled={!comment.trim()}>
-  Post comment
-</button>
-            {/* <button className="btn sec sm" style={{ marginTop: 8 }} onClick={postComment} disabled={!comment.trim()}>
+            <div style={{ marginTop: 8 }}>
+              <PhotoPicker value={commentPhotos} onChange={setCommentPhotos} thumbsAbove />
+            </div>
+            <button className="btn sec sm" style={{ marginTop: 8 }} onClick={postComment} disabled={!comment.trim()}>
               Post comment
-            </button> */}
+            </button>
           </div>
         </div>
 
@@ -316,13 +328,25 @@ function AdminPanel({ r, busy, onSaved, onStatus, onDelete }) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
+  // Only people who handle this kind of repair are offered; "Other" has no specialty, so everybody is offered,
+  // the ones who take "Other" (the handyman) first. The current worker always stays in the list.
+  const all = workers.data || [];
+  const isOther = r.category === "OTHER";
+  const handlesIt = (w) => w.categories.includes(r.category);
+  const eligible = (isOther ? all : all.filter((w) => handlesIt(w) || w.id === r.worker?.id))
+    .slice().sort((x, y) => (handlesIt(y) - handlesIt(x)) || (x.categories.length - y.categories.length));
+  const generalists = isOther ? eligible.filter(handlesIt) : [];
+  const others = isOther ? eligible.filter((w) => !handlesIt(w)) : [];
+  const catName = CATEGORIES[r.category]?.name;
+  const finished = r.status === "COMPLETED" || r.status === "CONFIRMED";
+  const changing = r.worker && a.workerId != null && a.workerId !== r.worker.id;
+
   // pick the right specialist by default for unassigned requests
   useEffect(() => {
-    if (a.workerId == null && workers.data?.length) {
-      const match = workers.data.find((w) => w.categories.includes(r.category)) || workers.data[0];
-      setA((prev) => ({ ...prev, workerId: match.id }));
+    if (a.workerId == null && eligible.length) {
+      setA((prev) => ({ ...prev, workerId: eligible[0].id }));
     }
-  }, [workers.data, a.workerId, r.category]);
+  }, [workers.data, a.workerId, r.category]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ownSlot = r.worker?.id === a.workerId && r.visitDate ? { date: r.visitDate, hour: r.visitHour } : null;
 
@@ -345,15 +369,42 @@ function AdminPanel({ r, busy, onSaved, onStatus, onDelete }) {
   return (
     <>
       <div className="card">
-        <h3>Assign & schedule</h3>
-        <p className="cs">Leave the time empty to let the worker agree it with the student</p>
-        <label className="fbox"><span>Worker</span>
-          <select value={a.workerId ?? ""} onChange={(e) => setA({ ...a, workerId: Number(e.target.value), hour: null })}>
-            {(workers.data || []).map((w) => (
+        <h3>{r.worker ? "Worker & schedule" : "Assign & schedule"}</h3>
+        <p className="cs">
+          {finished ? "This repair is finished, so its worker can no longer be changed."
+            : isOther ? "“Other” has no specialty: any worker can take it, the handyman is listed first."
+              : `Only ${catName} specialists are listed. Leave the time empty to let the worker agree it with the student.`}
+        </p>
+        {r.worker && (
+          <p className="curworker">Currently assigned: <b>{r.worker.fullName}</b></p>
+        )}
+        <label className="fbox"><span>{r.worker ? "Change worker" : "Worker"}</span>
+          <select value={a.workerId ?? ""} disabled={finished}
+                  onChange={(e) => setA({ ...a, workerId: Number(e.target.value), hour: null })}>
+            {isOther ? (
+              <>
+                {generalists.length > 0 && (
+                  <optgroup label="Handles “Other”">
+                    {generalists.map((w) => <option key={w.id} value={w.id}>{w.fullName} — {w.specialty}{w.available ? "" : " (not available)"}</option>)}
+                  </optgroup>
+                )}
+                {others.length > 0 && (
+                  <optgroup label="Other workers">
+                    {others.map((w) => <option key={w.id} value={w.id}>{w.fullName} — {w.specialty}{w.available ? "" : " (not available)"}</option>)}
+                  </optgroup>
+                )}
+              </>
+            ) : eligible.map((w) => (
               <option key={w.id} value={w.id}>{w.fullName} — {w.specialty}{w.available ? "" : " (not available)"}</option>
             ))}
           </select>
         </label>
+        {changing && (
+          <p className="note" role="status" style={{ margin: "8px 0 0" }}>
+            {r.worker.fullName} will be told the task was given to someone else. The student's rating will count for whoever finishes the repair.
+            {r.visitDate ? " Pick a new time below, or leave it empty." : ""}
+          </p>
+        )}
         {a.workerId && (
           <SlotPicker workerId={a.workerId} date={a.date} hour={a.hour} ownSlot={ownSlot}
                       onDate={(date) => setA({ ...a, date, hour: null })}
@@ -362,8 +413,8 @@ function AdminPanel({ r, busy, onSaved, onStatus, onDelete }) {
         <span className="lbl" style={{ marginTop: 12 }}>Priority</span>
         <Segmented options={PRIORITY} value={a.priority} onChange={(priority) => setA({ ...a, priority })} />
         <ErrorBox error={error} />
-        <button className="btn block" disabled={saving || busy || !a.workerId} onClick={save}>
-          <Icon name="cal" />{saving ? "Saving…" : "Save assignment"}
+        <button className="btn block" disabled={saving || busy || finished || !a.workerId} onClick={save}>
+          <Icon name="cal" />{saving ? "Saving…" : changing ? "Replace worker" : r.worker ? "Save changes" : "Save assignment"}
         </button>
       </div>
       <div className="card">

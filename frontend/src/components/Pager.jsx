@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
-/** SRS NFR-PERF-03: lists show 20 items per page. */
-export const PAGE_SIZE = 20;
+/** SRS NFR-PERF-03: lists show 10 items per page. */
+export const PAGE_SIZE = 10;
 
 /**
  * Cuts a list into pages. Pass something that changes with every filter or search as `resetKey`,
@@ -20,13 +20,14 @@ export function usePager(items, resetKey = "", size = PAGE_SIZE) {
     total: items.length,
     from: items.length ? start + 1 : 0,
     to: Math.min(start + size, items.length),
+    size,
     setPage,
   };
 }
 
-/** "Showing 21–40 of 1010 requests" with Previous / Next. Nothing is shown while everything fits on one page. */
+/** "Showing 11–20 of 1010 requests" with Previous / Next. Nothing is shown while everything fits on one page. */
 export function Pager({ pager, noun = "items" }) {
-  if (pager.total <= PAGE_SIZE) return null;
+  if (pager.total <= pager.size) return null;
   const go = (p) => {
     pager.setPage(p);
     window.scrollTo({ top: 0, behavior: "smooth" });

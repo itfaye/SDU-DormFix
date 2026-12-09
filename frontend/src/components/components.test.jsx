@@ -7,17 +7,17 @@ import { ErrorBox, FieldError, Modal } from "./ui.jsx";
 const items = (n) => Array.from({ length: n }, (_, i) => i + 1);
 
 describe("usePager", () => {
-  it("shows 20 items per page (SRS NFR-PERF-03)", () => {
+  it("shows 10 items per page (SRS NFR-PERF-03)", () => {
     const { result } = renderHook(() => usePager(items(45)));
-    expect(PAGE_SIZE).toBe(20);
-    expect(result.current.items).toHaveLength(20);
-    expect(result.current.pages).toBe(3);
-    expect([result.current.from, result.current.to, result.current.total]).toEqual([1, 20, 45]);
+    expect(PAGE_SIZE).toBe(10);
+    expect(result.current.items).toHaveLength(10);
+    expect(result.current.pages).toBe(5);
+    expect([result.current.from, result.current.to, result.current.total]).toEqual([1, 10, 45]);
   });
 
   it("moves between pages and shows the short last page", () => {
     const { result } = renderHook(() => usePager(items(45)));
-    act(() => result.current.setPage(3));
+    act(() => result.current.setPage(5));
     expect(result.current.items).toEqual([41, 42, 43, 44, 45]);
     expect([result.current.from, result.current.to]).toEqual([41, 45]);
   });
@@ -32,7 +32,7 @@ describe("usePager", () => {
 
   it("stays on a valid page when the list shrinks, and copes with an empty list", () => {
     const { result, rerender } = renderHook(({ n }) => usePager(items(n)), { initialProps: { n: 45 } });
-    act(() => result.current.setPage(3));
+    act(() => result.current.setPage(5));
     rerender({ n: 10 });
     expect(result.current.page).toBe(1);
     rerender({ n: 0 });
@@ -47,7 +47,7 @@ describe("<Pager>", () => {
   };
 
   it("is hidden while everything fits on one page", () => {
-    const { container } = render(<Harness n={20} />);
+    const { container } = render(<Harness n={10} />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -55,17 +55,17 @@ describe("<Pager>", () => {
     window.scrollTo = vi.fn();
     const user = userEvent.setup();
     render(<Harness n={45} />);
-    expect(screen.getByText("Showing 1–20 of 45 requests")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1–10 of 45 requests")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Next page" }));
-    expect(screen.getByText("Showing 21–40 of 45 requests")).toBeInTheDocument();
-    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Showing 11–20 of 45 requests")).toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 5")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Next page" }));
+    for (let i = 0; i < 3; i++) await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Previous" }));
-    expect(screen.getByText("Page 2 of 3")).toBeInTheDocument();
+    expect(screen.getByText("Page 4 of 5")).toBeInTheDocument();
   });
 });
 

@@ -9,8 +9,9 @@ import { INCIDENT_STATUS } from "../constants.js";
  * "I have this problem too" links the student to the problem instead of sending a duplicate request.
  * Shows nothing when there is nothing to report.
  */
-export default function KnownProblems() {
-  const { data, reload } = useApi("/known-problems", { interval: 20000 });
+export default function KnownProblems({ category = null }) {
+  // with a category (Create Request): what looks like the same problem; without: every open problem of the dorm
+  const { data, reload } = useApi(category ? `/known-problems/similar?category=${category}` : "/known-problems", { interval: 20000 });
   const toast = useToast();
   const [busy, setBusy] = useState(null);
 
@@ -19,8 +20,8 @@ export default function KnownProblems() {
   const join = async (p) => {
     setBusy(p.id);
     try {
-      await api(`/known-problems/${p.id}/same`, { method: "POST" });
-      toast(`Thanks! We'll keep you updated on ${p.code}.`);
+      await api(p.kind === "REQUEST" ? `/known-problems/requests/${p.id}/same` : `/known-problems/${p.id}/same`, { method: "POST" });
+      toast(p.kind === "REQUEST" ? "Thanks! No new request is needed: we'll keep you updated." : `Thanks! We'll keep you updated on ${p.code}.`);
       reload();
     } catch (e) {
       toast(e.message);
@@ -31,7 +32,7 @@ export default function KnownProblems() {
 
   return (
     <div className="card" aria-label="Known problems in your dorm">
-      <h3>Known problems in your dorm</h3>
+      <h3>{category ? "Is this already reported?" : "Known problems in your dorm"}</h3>
       <p className="cs">
         Is your problem one of these? Tell us here instead of sending a new request: the team is already working on it,
         and you will get the updates.
@@ -40,11 +41,11 @@ export default function KnownProblems() {
         {data.map((p) => {
           const st = INCIDENT_STATUS[p.status];
           return (
-            <div key={p.id}>
+            <div key={`${p.kind}-${p.id}`}>
               <span>
-                <b>{p.code} · {p.title}</b>{" "}
+                <b>{p.kind === "REQUEST" ? p.title : `${p.code} · ${p.title}`}</b>{" "}
                 <span className={`pill ${st.css}`}>{st.label}</span>
-                <small>{p.location} · {p.affected} student{p.affected === 1 ? "" : "s"} affected</small>
+                <small>{p.location} · {p.affected} student{p.affected === 1 ? "" : "s"} affected{p.kind === "REQUEST" ? "" : ""}</small>
                 {p.description && <small>{p.description}</small>}
               </span>
               {p.joined

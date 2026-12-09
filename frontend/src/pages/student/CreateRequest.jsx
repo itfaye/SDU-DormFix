@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { DormField, RoomField } from "../../components/LocationFields.jsx";
+import { RoomField } from "../../components/LocationFields.jsx";
 import { roomError } from "../../rooms.js";
 import Icon from "../../components/Icon.jsx";
 import { ErrorBox, FieldError, Loading, PageHead, Segmented, SlotPicker } from "../../components/ui.jsx";
@@ -8,6 +8,7 @@ import { useAuth } from "../../auth.jsx";
 import { useApi } from "../../hooks.js";
 import { useToast } from "../../toast.jsx";
 import { api } from "../../api.js";
+import { PRIORITY_HINT } from "../../guide.js";
 import { CATEGORIES, PRIORITY, fmtDay, initials, pad, ymd } from "../../constants.js";
 import PhotoPicker from "../../components/PhotoPicker.jsx";
 import KnownProblems from "../../components/KnownProblems.jsx";
@@ -60,7 +61,7 @@ export default function CreateRequest() {
   return (
     <>
       <PageHead title="Create Request" sub="Tell us what needs fixing and pick a time that suits you." />
-      <div className="stack" style={{ marginBottom: 16 }}><KnownProblems /></div>
+      <div className="stack" style={{ marginBottom: 16 }}><KnownProblems category={f.category} /></div>
       <div className="split">
         <div className="card">
           <h3>Issue details</h3>
@@ -85,14 +86,18 @@ export default function CreateRequest() {
                       value={f.description} onChange={(e) => set({ description: e.target.value })} />
           </label>
           <div className="fgrid">
-            <DormField label="Dorm *" value={f.dorm} onChange={(v) => set({ dorm: v })} error={fields.dorm} />
+            <label className="fbox"><span>Dorm</span><input value={`Dorm ${f.dorm}`} readOnly aria-readonly="true" /></label>
             <RoomField label="Room *" value={f.room} onChange={(v) => set({ room: v })} error={fields.room} />
           </div>
+          <p className="cs" style={{ margin: "-4px 0 8px" }}>
+            Requests are for your own dorm. To report in another dorm, request a room change first.
+          </p>
           <span className="lbl">Photos (optional)</span>
           <p className="cs" style={{ marginTop: 0 }}>A photo helps the specialist bring the right tools.</p>
           <PhotoPicker value={f.photos} onChange={(photos) => set({ photos })} />
           <span className="lbl">How urgent is it?</span>
           <Segmented options={PRIORITY} value={f.priority} onChange={(priority) => set({ priority })} />
+          <p className="cs" style={{ margin: "6px 0 0" }}>{PRIORITY_HINT[f.priority]}</p>
 
           <h3 style={{ marginTop: 8 }}>Book a visit</h3>
           <p className="cs">Choose when the specialist should come to your room</p>
@@ -123,6 +128,15 @@ export default function CreateRequest() {
             </button>
             <button className="btn sec" type="button" onClick={() => navigate(-1)}>Cancel</button>
           </div>
+          {!valid && !busy && (
+            <p className="note" role="status">To submit: {[
+              !f.category && "choose a category",
+              !f.title.trim() && "write a short title",
+              !f.dorm && "choose your dorm",
+              roomError(f.room) && "enter a valid room",
+              booking && f.hour == null && "pick a time (or choose “Let staff schedule”)",
+            ].filter(Boolean).join(", ")}.</p>
+          )}
         </div>
 
         <div className="stack">

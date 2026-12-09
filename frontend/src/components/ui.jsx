@@ -113,11 +113,12 @@ export function RequestTable({ requests, showReporter, selectable, selected, onT
             <th>LOCATION / WORKER</th>
             <th>STATUS</th>
             <th>PRIORITY / VISIT</th>
+            <th className="go-h"><span className="sr">Open</span></th>
           </tr>
         </thead>
         <tbody>
           {requests.map((r) => (
-            <tr key={r.id} className="click" tabIndex={0}
+            <tr key={r.id} className="click" tabIndex={0} title="Open request details"
                 onClick={() => navigate(`/requests/${r.id}`)}
                 onKeyDown={(e) => e.key === "Enter" && navigate(`/requests/${r.id}`)}>
               {selectable && (
@@ -143,6 +144,7 @@ export function RequestTable({ requests, showReporter, selectable, selected, onT
                 <PriorityLabel priority={r.priority} />
                 <div className="t2">{fmtVisit(r)}</div>
               </td>
+              <td className="go" aria-hidden="true"><span>Open</span><Icon name="arrow" /></td>
             </tr>
           ))}
         </tbody>

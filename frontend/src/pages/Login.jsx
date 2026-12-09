@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { DormField, RoomField } from "../components/LocationFields.jsx";
+import { BLOCKS_FOR, GENDER } from "../rooms.js";
+import { Segmented } from "../components/ui.jsx";
 import Icon from "../components/Icon.jsx";
 import { ErrorBox, FieldError } from "../components/ui.jsx";
 import { api } from "../api.js";
@@ -21,7 +23,7 @@ export default function Login() {
   const navigate = useNavigate();
   const [mode, setMode] = useState("login"); // login | register | verify-sent | sdu | sdu-code | sdu-forgot | forgot | forgot-sent
   const [role, setRole] = useState("STUDENT");
-  const [form, setForm] = useState({ email: "", password: "", fullName: "", dorm: "", room: "" });
+  const [form, setForm] = useState({ email: "", password: "", fullName: "", dorm: "", room: "", gender: "" });
   const [sdu, setSdu] = useState({ sduId: "", password: "", code: "" });
   const [pendingId, setPendingId] = useState(null);
   const [error, setError] = useState("");
@@ -100,7 +102,7 @@ export default function Login() {
   return (
     <div className="login">
       <div className="login-top">
-        <div className="logo"><Icon name="wrench" />SDU DormFix</div>
+        <Link to="/" className="logo" aria-label="SDU DormFix home"><Icon name="wrench" />SDU DormFix</Link>
         <span style={{ fontSize: 13, color: "var(--ink-2)" }}>Need help? +7 727 307 9565</span>
       </div>
       <div className="login-grid">
@@ -267,10 +269,20 @@ export default function Login() {
               )}
 
               {mode === "register" && (
+                <>
+                <div className={`fbox ${fields.gender ? "bad" : ""}`}>
+                  <span>I am *</span>
+                  <Segmented options={GENDER} value={form.gender}
+                             onChange={(g) => setForm({ ...form, gender: g, dorm: BLOCKS_FOR[g].includes(form.dorm) ? form.dorm : "" })} />
+                  <i className="hint">{form.gender ? `Blocks ${BLOCKS_FOR[form.gender].join(" and ")} are for ${form.gender === "FEMALE" ? "women" : "men"}.` : "Women live in blocks A and B, men in C and D."}</i>
+                  <FieldError error={fields.gender} />
+                </div>
                 <div className="fgrid">
-                  <DormField value={form.dorm} onChange={(v) => setForm({ ...form, dorm: v })} error={fields.dorm} />
+                  <DormField value={form.dorm} onChange={(v) => setForm({ ...form, dorm: v })} error={fields.dorm}
+                             blocks={form.gender ? BLOCKS_FOR[form.gender] : []} label="Block" />
                   <RoomField living value={form.room} onChange={(v) => setForm({ ...form, room: v })} error={fields.room} />
                 </div>
+                </>
               )}
 
               <button className="btn block" disabled={busy}>

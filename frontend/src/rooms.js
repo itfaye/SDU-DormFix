@@ -2,6 +2,9 @@
 // Three digits: the first is the floor (1-9), the last two are the place on that floor.
 //   01-24 living rooms · 25-26 study rooms · 27-28 lounges · 29 the kitchen
 export const DORMS = ["A", "B", "C", "D"];
+/** Women live in blocks A and B, men in C and D (same rule as the backend). */
+export const BLOCKS_FOR = { FEMALE: ["A", "B"], MALE: ["C", "D"] };
+export const GENDER = { FEMALE: "Female", MALE: "Male" };
 export const FIRST_FLOOR = 1;
 export const LAST_FLOOR = 9;
 

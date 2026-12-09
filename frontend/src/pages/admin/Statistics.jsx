@@ -10,9 +10,10 @@ export default function Statistics() {
   const toast = useToast();
   const [days, setDays] = useState("7");
   const { data: s, error, loading } = useApi(`/admin/stats?days=${days}`);
+  const all = useApi("/admin/overview", { interval: 30000 }).data; // totals since the start, live from the database
 
   const exportCsv = () =>
-    download(`/admin/stats/export?days=${days}`, `dormfix-report-${days}-days.csv`).catch((e) => toast(e.message));
+    download(`/admin/stats/export.xlsx?days=${days}`, `dormfix-report-${days}-days.xlsx`).catch((e) => toast(e.message));
 
   if (loading && !s) return <Loading />;
   if (!s) return <ErrorBox error={error} />;
@@ -31,9 +32,18 @@ export default function Statistics() {
   return (
     <>
       <PageHead title="Statistics" sub="Understand demand, repair speed and the campus service experience."
-                action={<button className="btn sec" onClick={exportCsv}><Icon name="download" />Export report</button>} />
+                action={<button className="btn sec" onClick={exportCsv}><Icon name="download" />Export to Excel</button>} />
       <ErrorBox error={error} />
       <div className="stack">
+        {all && (
+          <div className="grid4">
+            <Stat label="Total requests" value={all.requests} note="All dorms" />
+            <Stat label="Active requests" value={all.active}
+                  note={`${all.awaiting} new · ${all.byStatus.ASSIGNED} assigned · ${all.inProgress} in progress`} />
+            <Stat label="Awaiting assignment" value={all.awaiting} note="New reports need a worker" />
+            <Stat label="Satisfaction" value={fmtRating(all.avgRating)} note={`${all.ratedCount} rated repairs`} />
+          </div>
+        )}
         <Chips options={{ 7: "Last 7 days", 14: "Last 14 days", 30: "Last 30 days", 90: "Last 90 days" }} value={days} onChange={setDays} />
         <div className="grid4">
           <Stat label="Requests submitted" value={s.submitted} note={`Last ${s.days} days`} />

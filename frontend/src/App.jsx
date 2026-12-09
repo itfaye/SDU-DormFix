@@ -14,12 +14,14 @@ import CreateRequest from "./pages/student/CreateRequest.jsx";
 import MyRequests from "./pages/student/MyRequests.jsx";
 import WorkerDashboard from "./pages/worker/WorkerDashboard.jsx";
 import Tasks from "./pages/worker/Tasks.jsx";
+import Schedule from "./pages/worker/Schedule.jsx";
 import AdminDashboard from "./pages/admin/AdminDashboard.jsx";
 import AllRequests from "./pages/admin/AllRequests.jsx";
 import Incidents from "./pages/admin/Incidents.jsx";
 import NewIncident from "./pages/admin/NewIncident.jsx";
 import Workers from "./pages/admin/Workers.jsx";
 import Students from "./pages/admin/Students.jsx";
+import Help from "./pages/Help.jsx";
 import Statistics from "./pages/admin/Statistics.jsx";
 import Moderation from "./pages/admin/Moderation.jsx";
 
@@ -53,12 +55,14 @@ export default function App() {
         <Route path="/tasks" element={<RequireAuth roles={["WORKER"]}><Tasks /></RequireAuth>} />
         <Route path="/incidents" element={<RequireAuth roles={["ADMIN"]}><Incidents /></RequireAuth>} />
         <Route path="/incidents/new" element={<RequireAuth roles={["ADMIN"]}><NewIncident /></RequireAuth>} />
+        <Route path="/schedule" element={<RequireAuth roles={["WORKER"]}><Schedule /></RequireAuth>} />
         <Route path="/workers" element={<RequireAuth roles={["ADMIN"]}><Workers /></RequireAuth>} />
         <Route path="/students" element={<RequireAuth roles={["ADMIN"]}><Students /></RequireAuth>} />
         <Route path="/statistics" element={<RequireAuth roles={["ADMIN"]}><Statistics /></RequireAuth>} />
         <Route path="/moderation" element={<RequireAuth roles={["ADMIN"]}><Moderation /></RequireAuth>} />
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/chat" element={<Chat />} />
+        <Route path="/help" element={<Help />} />
         <Route path="/profile" element={<Profile />} />
       </Route>
       <Route path="*" element={<Navigate to={user ? "/dashboard" : "/login"} replace />} />

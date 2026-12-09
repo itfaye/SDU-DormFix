@@ -3,6 +3,7 @@ import { ErrorBox, FieldError, Loading, Modal, PageHead } from "../../components
 import { useToast } from "../../toast.jsx";
 import { useApi } from "../../hooks.js";
 import { api } from "../../api.js";
+import TeamSchedule from "./TeamSchedule.jsx";
 import { CATEGORIES, fmtHours, fmtRating, parseDate, weekday } from "../../constants.js";
 
 /** Table of booked slots per worker per day. Also used on the worker dashboard. */
@@ -52,20 +53,15 @@ export default function Workers() {
   const [editing, setEditing] = useState(null);
 
   if (schedule.loading) return <Loading />;
-  const team = schedule.data || [];
   const all = roster.data || [];
   const perf = Object.fromEntries((stats.data?.workers || []).map((w) => [w.id, w]));
 
   return (
     <>
-      <PageHead title="Workers & Schedule" sub="Who is on the maintenance team and how busy their week is." />
+      <PageHead title="Workers & Schedule" sub="Who is free, who is busy, and the hours of every worker for the coming week." />
       <ErrorBox error={schedule.error} />
       <div className="stack">
-        <div className="card">
-          <h3>Booked slots this week</h3>
-          <p className="cs">Each cell shows booked visits out of the daily slots</p>
-          <WeekGrid schedule={team} />
-        </div>
+        <TeamSchedule />
         <div className="card">
           <h3>Maintenance team</h3>
           <p className="cs">{all.length} specialists · performance over the last 30 days</p>

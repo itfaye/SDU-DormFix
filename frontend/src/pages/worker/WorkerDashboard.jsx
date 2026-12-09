@@ -25,7 +25,7 @@ export default function WorkerDashboard() {
   return (
     <>
       <PageHead title="Dashboard" sub={`${greeting()}, ${user.fullName.split(" ")[0]}. Here's your schedule.`}
-                action={<button className="btn" onClick={() => navigate("/tasks")}><Icon name="list" />Assigned Tasks</button>} />
+                action={<button className="btn" onClick={() => navigate("/schedule")}><Icon name="cal" />My Schedule</button>} />
       <ErrorBox error={error} />
       <div className="stack">
         <div className="grid4">

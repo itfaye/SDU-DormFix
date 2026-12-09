@@ -93,7 +93,7 @@ function IncidentCard({ inc, workers, candidates, onChange }) {
   const st = INCIDENT_STATUS[inc.status];
   return (
     <div className="card">
-      <h3>{inc.code} · {inc.title}</h3>
+      <h3>{inc.code} · {inc.title}{inc.auto && <span className="pill open" style={{ marginLeft: 8 }} title="Created by the system from duplicate reports">Grouped automatically</span>}</h3>
       <p className="cs">
         Created {fmtTime(inc.createdAt)} · {inc.requests.length} linked report{inc.requests.length === 1 ? "" : "s"}
         {inc.sameProblem?.length > 0 && ` · ${inc.sameProblem.length} more student${inc.sameProblem.length === 1 ? "" : "s"} affected`}
@@ -111,6 +111,7 @@ function IncidentCard({ inc, workers, candidates, onChange }) {
         <label className="fbox"><span>Worker</span>
           <select value={inc.worker?.id ?? ""} disabled={busy}
                   onChange={(e) => run(() => api(`/incidents/${inc.id}/worker`, { method: "PUT", body: { workerId: Number(e.target.value) } }), "Worker changed")}>
+            {!inc.worker && <option value="" disabled>Choose a worker…</option>}
             {workers.map((w) => <option key={w.id} value={w.id}>{w.fullName} — {w.specialty}</option>)}
           </select>
         </label>

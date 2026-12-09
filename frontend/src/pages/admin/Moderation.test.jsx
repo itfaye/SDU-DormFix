@@ -8,8 +8,9 @@ const rows = [
   { id: 1, userId: 5, userName: "Priya Nair", userRole: "WORKER", userRoom: null, channel: "COMMENT", text: "rude comment", reason: "word filter", createdAt: "2026-01-01T09:00:00Z" },
 ];
 
+vi.mock("../../toast.jsx", () => ({ useToast: () => () => {} }));
 vi.mock("../../auth.jsx", () => ({ useAuth: () => ({ user: { role: "ADMIN", fullName: "Dana Lee" } }) }));
-vi.mock("../../hooks.js", () => ({ useApi: () => ({ data: rows, error: "", loading: false }) }));
+vi.mock("../../hooks.js", () => ({ useApi: () => ({ data: rows, error: "", loading: false, reload: () => {} }) }));
 
 describe("Chat moderation page", () => {
   it("lists the refused messages with author, place and reason", () => {

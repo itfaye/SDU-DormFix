@@ -2,12 +2,12 @@ import { FieldError } from "./ui.jsx";
 import { DORMS, cleanRoom, describeRoom, roomError } from "../rooms.js";
 
 /** Dormitory A, B, C or D. */
-export function DormField({ value, onChange, error, label = "Dorm", required = true }) {
+export function DormField({ value, onChange, error, label = "Dorm", required = true, blocks = DORMS }) {
   return (
     <label className={`fbox ${error ? "bad" : ""}`}><span>{label}</span>
       <select required={required} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Choose…</option>
-        {DORMS.map((d) => <option key={d} value={d}>Dorm {d}</option>)}
+        {blocks.map((d) => <option key={d} value={d}>Dorm {d}</option>)}
       </select>
       <FieldError error={error} />
     </label>
