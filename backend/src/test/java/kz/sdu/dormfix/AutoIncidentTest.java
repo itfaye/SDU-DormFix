@@ -64,11 +64,11 @@ class AutoIncidentTest {
 
     @Test
     void aNeighboursReportIsOfferedAndJoiningCreatesNoRequest() throws Exception {
-        // dormitory B is used only here, so the shared database holds no other Wi-Fi reports of B
+        // cleaning in dormitory B is used only here (other tests share this database and run in any order)
         String first = student("B");
-        report(first, "WIFI", "B");
+        report(first, "CLEANING", "B");
         String second = student("B");
-        JsonNode found = similar(second, "WIFI");
+        JsonNode found = similar(second, "CLEANING");
         assertTrue(found.size() >= 1);
         JsonNode item = found.get(0);
         assertEquals("REQUEST", item.get("kind").asText());
@@ -81,7 +81,7 @@ class AutoIncidentTest {
         // asking again keeps one link
         mvc.perform(post("/api/known-problems/requests/" + item.get("id").asLong() + "/same").header("Authorization", second))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.joined").value(true));
-        JsonNode again = similar(second, "WIFI");
+        JsonNode again = similar(second, "CLEANING");
         assertEquals("INCIDENT", again.get(0).get("kind").asText());
         assertTrue(again.get(0).get("joined").asBoolean());
     }
