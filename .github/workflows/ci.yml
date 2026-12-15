@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Lets the team re-run the whole pipeline from the Actions tab (used for the testing demo).
+  workflow_dispatch:
 
 permissions:
   contents: read
