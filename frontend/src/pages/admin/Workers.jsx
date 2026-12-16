@@ -239,10 +239,10 @@ function AddWorkerForm({ onDone, onCancel }) {
 
   if (created) {
     return (
-      <div className="card" style={{ background: "var(--surface-2, #f6f8fb)" }}>
+      <div className="banner info">
         <h3>{created.user.fullName} added</h3>
         <p className="cs">Share this temporary password with them — they can't see it again.</p>
-        <p style={{ fontFamily: "monospace", fontSize: 18, fontWeight: 700, margin: "8px 0" }}>{created.tempPassword}</p>
+        <p style={{ fontFamily: "monospace", fontSize: 18, fontWeight: 700, margin: "8px 0", color: "var(--ink)" }}>{created.tempPassword}</p>
         <button className="btn sec" onClick={onDone}>Done</button>
       </div>
     );
